@@ -10,6 +10,11 @@ class Performance:
         for c in self.clips:
             if c["action"] not in ACTIONS or c["end"]<=c["start"]:
                 raise ValueError("Invalid motion clip")
+    def sample_locked(self,t):
+        """Render-ready sample with deterministic locomotion foot locking."""
+        from character_locomotion import decorate_performance
+        return decorate_performance(self,t)
+
     def sample(self,t):
         active=[c for c in self.clips if c["start"]<=t<c["end"]]
         c=active[-1] if active else None
