@@ -33,7 +33,8 @@ class SecondaryRig:
         out=dict(pose);next_state=dict(state)
         for index,b in enumerate(self.bindings):
             world=self.rig.world(out);matrix=world[b.root]
-            root=apply(matrix,(0,0))
+            first=self.rig.bones[b.bones[0]].rest
+            root=apply(matrix,(first.x,first.y))
             direction=(matrix[0]*b.direction[0]+matrix[1]*b.direction[1],matrix[3]*b.direction[0]+matrix[4]*b.direction[1])
             chain=SecondaryChain(b.lengths,b.frequency,b.damping)
             previous=state.get(index,chain.rest(root,direction))
