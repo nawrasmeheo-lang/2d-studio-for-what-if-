@@ -14,5 +14,5 @@ def create_runtime(*, native_mesh=False):
     )
     runtime.register(Manifest("skeleton", "0.1.0", provides=("skeleton.world_pose",)), SkeletonAddon)
     runtime.register(Manifest("physics", "0.1.0", provides=("physics.spring","physics.chain","physics.foot_lock","physics.balance")), PhysicsAddon)
-    runtime.register(Manifest("skin", "0.1.0", dependencies=("skeleton","mesh_acceleration"), provides=("skin.deform",)), SkinAddon)
+    runtime.register(Manifest("skin", "0.1.0", requires=("skeleton","mesh_acceleration"), provides=("skin.deform",)), SkinAddon)
     return runtime
