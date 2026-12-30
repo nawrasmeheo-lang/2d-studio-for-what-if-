@@ -49,4 +49,4 @@ def decorate_performance(performance,t):
     active=[c for c in performance.clips if c["start"]<=t<c["end"]]
     if not active: return performance.sample(t)
     c=active[-1]
-    return locomotion_frame(performance.sample,t,c["action"],c["start"])
+    return locomotion_frame(performance.sample_smooth,t,c["action"],c["start"])
