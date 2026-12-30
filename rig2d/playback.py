@@ -1,5 +1,6 @@
 """Sequential deterministic performance playback with explicit secondary state."""
 from dataclasses import dataclass
+from copy import deepcopy
 from math import isfinite
 from .motion_controller import MotionController
 from .secondary import Spring,lock_foot,FootLock
@@ -26,20 +27,25 @@ class PerformancePlayer:
         self.secondary_rig=SecondaryRig(character.rig,chain_bindings)
         self.wind=wind;self.gravity=gravity
         self.state=PlaybackState()
+        self._tick_state=PlaybackState();self._tick_index=0
         self.cache=RenderCache()
-    def reset(self):self.state=PlaybackState()
+    def reset(self):
+        self.state=PlaybackState();self._tick_state=PlaybackState();self._tick_index=0
     def seek(self,t,fps=60):
         if not isfinite(t) or t<0 or not 1<=fps<=240:raise ValueError("invalid seek")
         self.reset()
-        # Fixed simulation ticks make random access reproducible and frame-rate independent.
-        tick=1/fps
-        while self.state.time+tick<t-1e-10:self.advance(self.state.time+tick)
         return self.advance(t)
     def advance(self,t):
         if not isfinite(t) or t<self.state.time:raise ValueError("time must be monotonic")
-        tick=1/60
-        while self.state.time+tick<t-1e-10:
-            self._step(self.state.time+tick)
+        # Canonical 60 Hz state is never modified by fractional preview samples.
+        # Thus 24/30/60 FPS and arbitrary intermediate calls share identical history.
+        target=int(t*60+1e-9)
+        self.state=deepcopy(self._tick_state)
+        while self._tick_index<target:
+            self._tick_index+=1
+            pose=self._step(self._tick_index/60)
+        self._tick_state=deepcopy(self.state)
+        if t>self.state.time+1e-12:return self._step(t)
         return self._step(t)
     def _step(self,t):
         pose=self.controller.sample(t,self.events,self.cues)
