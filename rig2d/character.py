@@ -10,8 +10,8 @@ class Character:
     def __init__(self,rig,parts):
         self.rig=rig
         self.parts=tuple(parts)
-    def render(self,pose,size,quality=2):
-        return render_scene(self.parts,pose,size,quality)
+    def render(self,pose,size,quality=2,safe=False):
+        return render_scene(self.parts,pose,size,quality,safe)
 
 def load_character(path):
     """Load version 1 JSON with rest bones and automatically weighted PNG parts."""
