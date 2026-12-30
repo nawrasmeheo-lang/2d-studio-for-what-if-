@@ -30,3 +30,25 @@ def render_mesh_scene(scene, time, registry, size=(640,360), background=None):
     from scene_renderer import render_frame
     players = build_players(scene, registry)
     return render_frame(scene, time, size, background, mesh_players=players)
+
+
+class MeshSceneSession:
+    """Reuse stateful mesh players across sequential scene frames."""
+    def __init__(self, scene, registry):
+        self.scene = scene
+        self.players = build_players(scene, registry)
+        self.last_time = None
+
+    def frame(self, time, size=(640,360), background=None):
+        if self.last_time is not None and time < self.last_time:
+            raise ValueError("scene time must be monotonic; call reset before seeking")
+        from scene_renderer import render_frame
+        image = render_frame(self.scene, time, size, background,
+                             mesh_players=self.players)
+        self.last_time = time
+        return image
+
+    def reset(self):
+        for player in self.players.values():
+            player.reset()
+        self.last_time = None
