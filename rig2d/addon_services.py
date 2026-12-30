@@ -20,6 +20,8 @@ class ServiceRegistry:
             raise AddonError("invalid service")
         key = (provider, capability)
         with self._lock:
+            if any(s.capability == capability and s.version == version for s in self._services.values()):
+                raise AddonError(f"capability already provided: {capability} v{version}")
             if key in self._services:
                 raise AddonError(f"duplicate service: {key}")
             self._services[key] = Service(provider, capability, version, handler)
