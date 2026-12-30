@@ -13,7 +13,7 @@ class ContactTests(unittest.TestCase):
         r=make_rig();solver=ContactRig(r,[LegBinding("upper","lower","foot")])
         pose,state=solver.step({n:b.rest for n,b in r.bones.items()},{},{1:1})
         anchor=state[0].anchor
-        moved=dict(pose);moved["root"]=Transform(3,0)
+        moved=dict(pose);moved["root"]=Transform(3,2)
         out,state=solver.step(moved,state,{1:1})
         ankle=apply(r.world(out)["foot"],(0,0))
         self.assertAlmostEqual(ankle[0],anchor[0],places=5)
