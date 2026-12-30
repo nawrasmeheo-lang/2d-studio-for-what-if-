@@ -14,6 +14,12 @@ class PlaybackTests(unittest.TestCase):
         p=PerformancePlayer(Dummy(),[MotionEvent(0,1,"run")])
         a=p.seek(.5);b=p.seek(.5)
         self.assertEqual(a,b)
+    def test_frame_rate_independence(self):
+        event=[MotionEvent(0,1,'run')]
+        a=PerformancePlayer(Dummy(),event);b=PerformancePlayer(Dummy(),event)
+        for i in range(16):a.advance(i/30)
+        for i in range(31):b.advance(i/60)
+        self.assertAlmostEqual(a.state.angular['torso'].position[0],b.state.angular['torso'].position[0],places=7)
     def test_monotonic(self):
         p=PerformancePlayer(Dummy());p.advance(.5)
         with self.assertRaises(ValueError):p.advance(.1)
