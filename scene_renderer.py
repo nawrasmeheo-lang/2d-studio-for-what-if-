@@ -7,6 +7,8 @@ from character_rig import render_character
 from character_dynamics import secondary
 from character_face import apply_face
 from character_combat import fight_frame
+from character_engine import skeleton
+from sprite_rig import SpriteRig
 from scene_engine import camera_frame, actor_position, speech_level
 
 def point(x,y,a,length):
@@ -41,7 +43,7 @@ def fallback_background(size,kind="dark"):
         d.polygon((x-35,h*.78,x,h*.4,x+40,h*.78),fill=(32,35,44))
     return im
 
-def render_frame(scene,time,size=(640,360),background=None):
+def render_frame(scene,time,size=(640,360),background=None,sprite_rigs=None):
     w,h=size
     base=background.resize(size).convert("RGB") if background else fallback_background(size,scene["background"])
     draw=ImageDraw.Draw(base)
@@ -58,7 +60,12 @@ def render_frame(scene,time,size=(640,360),background=None):
             pose=fight_frame(time,actor["combat"]=="attacker",actor.get("hit_time",1.0))
         pose=secondary(pose,time,actor.get("impulses",()))
         pose=apply_face(pose,time,actor.get("emotions",()),actor.get("phonemes",()))
-        render_character(base,pose,(x*w,y*h),scale)
+        rig=(sprite_rigs or {}).get(actor.get("rig"))
+        if rig is not None:
+            pts=pose.get("skeleton_override") or skeleton(pose)
+            rig.draw(base,pts,(x*w,y*h+pose["root_y"]*scale),scale)
+        else:
+            render_character(base,pose,(x*w,y*h),scale)
         draw=ImageDraw.Draw(base)
     cam=camera_frame(time,scene["duration"],scene["mood"])
     z=cam["zoom"]
