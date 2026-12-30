@@ -23,7 +23,7 @@ class PerformancePlayer:
         self.state=PlaybackState()
         self.cache=RenderCache()
     def reset(self):self.state=PlaybackState()
-    def seek(self,t,fps=30):
+    def seek(self,t,fps=60):
         if not isfinite(t) or t<0 or not 1<=fps<=240:raise ValueError("invalid seek")
         self.reset()
         # Fixed simulation ticks make random access reproducible and frame-rate independent.
@@ -32,6 +32,11 @@ class PerformancePlayer:
         return self.advance(t)
     def advance(self,t):
         if not isfinite(t) or t<self.state.time:raise ValueError("time must be monotonic")
+        tick=1/60
+        while self.state.time+tick<t-1e-10:
+            self._step(self.state.time+tick)
+        return self._step(t)
+    def _step(self,t):
         pose=self.controller.sample(t,self.events,self.cues)
         dt=t-self.state.time
         if not self.state.angular:
