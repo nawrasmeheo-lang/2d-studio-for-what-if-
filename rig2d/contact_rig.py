@@ -1,6 +1,6 @@
 """World-space stance locking and two-link leg IK for textured rigs."""
 from dataclasses import dataclass
-from math import atan2,hypot,sin,pi
+from math import atan2,hypot,sin,pi,isclose
 from .core import Transform,apply,inverse,mul
 from .ik import solve
 from .secondary import FootLock,lock_foot
@@ -35,15 +35,15 @@ class ContactRig:
             next_state[i]=lock
             if not lock.planted:continue
             inv=inverse(parent);a=apply(inv,root);z=apply(inv,target)
-            knee,end=solve(a,z,hypot(lower.x,lower.y),hypot(foot.x,foot.y),b.bend)
-            old=out[b.upper]
+            old=out[b.upper];low=out[b.lower]
+            if not isclose(abs(old.sx),abs(old.sy),abs_tol=1e-8) or not isclose(abs(low.sx),abs(low.sy),abs_tol=1e-8):raise ValueError("leg IK requires uniform local scale")
+            knee,end=solve(a,z,hypot(lower.x,lower.y)*abs(old.sx),hypot(foot.x,foot.y)*abs(old.sx*low.sx),b.bend)
             angle=atan2(knee[1]-a[1],knee[0]-a[0])-atan2(lower.y*old.sy,lower.x*old.sx)
             out[b.upper]=Transform(old.x,old.y,angle,old.sx,old.sy)
             upper_world=mul(parent,out[b.upper].matrix())
             local_end=apply(inverse(upper_world),end)
-            old=out[b.lower]
-            angle=atan2(local_end[1]-lower.y,local_end[0]-lower.x)-atan2(foot.y*old.sy,foot.x*old.sx)
-            out[b.lower]=Transform(lower.x,lower.y,angle,old.sx,old.sy)
+            angle=atan2(local_end[1]-lower.y,local_end[0]-lower.x)-atan2(foot.y*low.sy,foot.x*low.sx)
+            out[b.lower]=Transform(lower.x,lower.y,angle,low.sx,low.sy)
         return out,next_state
 
 def gait_contacts(t,events):
