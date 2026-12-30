@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from math import sin,pi,isfinite
 from .core import Transform
 from .pose_library import combine,breathing
+from .secondary import Spring,spring_step
 
 @dataclass(frozen=True)
 class MotionEvent:
@@ -21,6 +22,19 @@ class MotionController:
     """Generate walk/run/jump channels and combine authored performance cues."""
     def __init__(self,rig,poses=None):
         self.rig=rig;self.poses=poses or {}
+    def secondary_pose(self,pose,state,dt,bones=('torso','head'),frequency=12.,damping=.8):
+        """Apply explicit-state angular follow-through; caller owns state for replay."""
+        out=dict(pose);next_state=dict(state)
+        for name in bones:
+            if name not in pose:continue
+            p=pose[name]
+            old=state.get(name,Spring((p.rotation,0.)))
+            from math import pi
+            target=old.position[0]+(p.rotation-old.position[0]+pi)%(2*pi)-pi
+            s=spring_step(old,(target,0.),dt,frequency,damping)
+            next_state[name]=s
+            out[name]=Transform(p.x,p.y,s.position[0],p.sx,p.sy)
+        return out,next_state
     def sample(self,t,events=(),cues=()):
         if not isfinite(t) or t<0:raise ValueError("invalid time")
         pose={n:b.rest for n,b in self.rig.bones.items()}
