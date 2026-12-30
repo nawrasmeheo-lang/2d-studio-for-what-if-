@@ -2,6 +2,7 @@
 import math
 from character_engine import skeleton
 from character_physics import face_controls
+from character_locomotion import decorate_performance
 
 def transform(p,origin,scale,rotation,facing):
     x,y=p; c=math.cos(rotation); s=math.sin(rotation)
@@ -14,7 +15,7 @@ def render_character(image,frame,origin,scale=1,palette=None):
     from PIL import ImageDraw
     colors={"outline":(20,20,27),"skin":(218,171,132),"cloth":(110,44,53),"legs":(65,72,85),"eye":(24,20,25)}
     colors.update(palette or {})
-    d=ImageDraw.Draw(image); raw=skeleton(frame)
+    d=ImageDraw.Draw(image); raw=frame.get("skeleton_override") or skeleton(frame)
     pts={k:transform(v,(origin[0],origin[1]+frame["root_y"]*scale),scale,frame["torso_rotation"],frame["facing"]) for k,v in raw.items()}
     w=max(2,round(8*scale)); outline=max(w+2,round(11*scale))
     chains=[("hip","knee_l","foot_l"),("hip","knee_r","foot_r"),("neck","elbow_l","hand_l"),("neck","elbow_r","hand_r")]
