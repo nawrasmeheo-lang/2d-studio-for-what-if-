@@ -1,0 +1,49 @@
+"""Universal, data-driven 2D scene specification."""
+from dataclasses import dataclass, field
+from math import isfinite
+from .environment import Environment
+
+def point(value):
+    if len(value)!=2 or not all(isfinite(v) for v in value):
+        raise ValueError("expected finite 2D point")
+    return tuple(value)
+
+@dataclass(frozen=True)
+class Actor:
+    id: str
+    asset: str
+    anchor: str
+    scale: float = 1.0
+    z: float = 1.0
+    def __post_init__(self):
+        if not all(isinstance(v,str) and v for v in (self.id,self.asset,self.anchor)):
+            raise ValueError("actor id, asset and anchor required")
+        if not isfinite(self.scale) or self.scale<=0 or not isfinite(self.z):
+            raise ValueError("invalid actor transform")
+
+@dataclass(frozen=True)
+class CameraKey:
+    time: float
+    center: tuple
+    zoom: float = 1.0
+    def __post_init__(self):
+        if not isfinite(self.time) or self.time<0: raise ValueError("invalid camera time")
+        object.__setattr__(self,"center",point(self.center))
+        if not isfinite(self.zoom) or self.zoom<=0: raise ValueError("invalid zoom")
+
+@dataclass(frozen=True)
+class Scene:
+    environment: Environment
+    duration: float
+    actors: tuple = ()
+    camera: tuple = ()
+    metadata: dict = field(default_factory=dict)
+    def __post_init__(self):
+        if not isinstance(self.environment,Environment): raise TypeError("environment required")
+        if not isfinite(self.duration) or self.duration<=0: raise ValueError("invalid duration")
+        if not all(isinstance(a,Actor) for a in self.actors): raise TypeError("invalid actor")
+        if len({a.id for a in self.actors})!=len(self.actors): raise ValueError("duplicate actor")
+        if any(a.anchor not in self.environment.anchors for a in self.actors): raise ValueError("unknown anchor")
+        if not all(isinstance(k,CameraKey) for k in self.camera): raise TypeError("invalid camera key")
+        if any(a.time>=b.time for a,b in zip(self.camera,self.camera[1:])): raise ValueError("camera keys must be ordered")
+        if any(k.time>self.duration for k in self.camera): raise ValueError("camera key outside scene")
