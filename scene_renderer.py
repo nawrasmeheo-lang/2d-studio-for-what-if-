@@ -10,6 +10,8 @@ from character_combat import fight_frame
 from character_engine import skeleton
 from sprite_rig import SpriteRig
 from dialogue_acting import dialogue_frame
+from rig2d.playback import PerformancePlayer
+from rig2d.motion_controller import MotionEvent
 from scene_engine import camera_frame, actor_position, speech_level
 
 def point(x,y,a,length):
@@ -44,7 +46,7 @@ def fallback_background(size,kind="dark"):
         d.polygon((x-35,h*.78,x,h*.4,x+40,h*.78),fill=(32,35,44))
     return im
 
-def render_frame(scene,time,size=(640,360),background=None,sprite_rigs=None):
+def render_frame(scene,time,size=(640,360),background=None,sprite_rigs=None,mesh_players=None):
     w,h=size
     base=background.resize(size).convert("RGB") if background else fallback_background(size,scene["background"])
     draw=ImageDraw.Draw(base)
@@ -62,6 +64,11 @@ def render_frame(scene,time,size=(640,360),background=None,sprite_rigs=None):
         pose=secondary(pose,time,actor.get("impulses",()))
         pose=apply_face(pose,time,actor.get("emotions",()),actor.get("phonemes",()))
         pose=dialogue_frame(pose,time,actor.get("speech",()))
+        player=(mesh_players or {}).get(actor.get("rig"))
+        if player is not None:
+            layer=player.frame(time,size,quality=2,safe=True)
+            base.paste(layer,(0,0),layer)
+            continue
         rig=(sprite_rigs or {}).get(actor.get("rig"))
         if rig is not None:
             pts=pose.get("skeleton_override") or skeleton(pose)
