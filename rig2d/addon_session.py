@@ -25,6 +25,13 @@ class AnimationSession:
     def deform(self, rig, skin, pose=None):
         return self._call("skin.deform", rig, skin, pose)
 
+    def render_character(self, character, pose, size, quality=2, safe=True):
+        from .addon_scene_render import render_character
+        return render_character(self, character, pose, size, quality, safe)
+
+    def render_frame(self, character, clip, time, size, quality=2, safe=True):
+        return self.render_character(character, self.sample(clip,time), size, quality, safe)
+
     def frame(self, rig, skin, clip, time):
         return self.deform(rig, skin, self.sample(clip, time))
 
