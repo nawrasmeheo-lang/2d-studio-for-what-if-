@@ -9,6 +9,7 @@ from character_face import apply_face
 from character_combat import fight_frame
 from character_engine import skeleton
 from sprite_rig import SpriteRig
+from dialogue_acting import dialogue_frame
 from scene_engine import camera_frame, actor_position, speech_level
 
 def point(x,y,a,length):
@@ -60,12 +61,13 @@ def render_frame(scene,time,size=(640,360),background=None,sprite_rigs=None):
             pose=fight_frame(time,actor["combat"]=="attacker",actor.get("hit_time",1.0))
         pose=secondary(pose,time,actor.get("impulses",()))
         pose=apply_face(pose,time,actor.get("emotions",()),actor.get("phonemes",()))
+        pose=dialogue_frame(pose,time,actor.get("speech",()))
         rig=(sprite_rigs or {}).get(actor.get("rig"))
         if rig is not None:
             pts=pose.get("skeleton_override") or skeleton(pose)
             rig.draw(base,pts,(x*w,y*h+pose["root_y"]*scale),scale)
         else:
-            render_character(base,pose,(x*w,y*h),scale)
+            render_character(base,pose,(x*w,y*h),scale,actor.get("palette"),actor.get("style","hoodie"))
         draw=ImageDraw.Draw(base)
     cam=camera_frame(time,scene["duration"],scene["mood"])
     z=cam["zoom"]

@@ -36,10 +36,11 @@ def plan_scene(background, duration, actors, mood="calm"):
     for actor in actors:
         start = tuple(actor.get("start", (0.5, 0.8)))
         end = tuple(actor.get("end", start))
-        result.append({"name": actor["name"], "action": actor.get("action", "idle"),
-                       "expression": actor.get("expression", "neutral"),
-                       "start": start, "end": end,
-                       "speech": actor.get("speech", [])})
+        item = dict(actor)
+        item.update(name=actor["name"], action=actor.get("action", "idle"),
+                    expression=actor.get("expression", "neutral"),
+                    start=start, end=end, speech=actor.get("speech", []))
+        result.append(item)
     return {"background": background, "duration": duration,
             "mood": mood, "actors": result}
 
