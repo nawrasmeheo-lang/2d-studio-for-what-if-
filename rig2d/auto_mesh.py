@@ -1,5 +1,5 @@
 """Automatic texture meshing and bone weighting for Rig2D."""
-from math import hypot, isfinite
+from math import hypot
 from .core import Vertex, Skin, apply
 
 def segment_distance(p,a,b):
@@ -9,8 +9,9 @@ def segment_distance(p,a,b):
     return hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy)
 
 def bone_segments(rig):
-    """Return rest-world segments. Leaf bones are point influences."""
-    return {n:(apply(rig.bind[n],(0,0)),apply(rig.bind[n],(b.length,0))) for n,b in rig.bones.items()}
+    """Use parent-to-child rest positions as each bone's influence segment."""
+    origins={n:apply(m,(0,0)) for n,m in rig.bind.items()}
+    return {n:(origins[b.parent] if b.parent is not None else origins[n],origins[n]) for n,b in rig.bones.items()}
 
 def auto_weights(point,segments,limit=4,falloff=2.,epsilon=1e-4):
     if limit<1 or falloff<=0 or epsilon<=0: raise ValueError("invalid weighting parameters")
@@ -20,7 +21,6 @@ def auto_weights(point,segments,limit=4,falloff=2.,epsilon=1e-4):
         exact=[n for d,n in ds if d<=epsilon][:limit]
         return tuple((n,1/len(exact)) for n in exact)
     chosen=ds[:limit]
-    # Relative distances avoid overflow from direct inverse powers.
     base=chosen[0][0]
     raw=[(n,(base/d)**falloff) for d,n in chosen]
     total=sum(w for _,w in raw)
