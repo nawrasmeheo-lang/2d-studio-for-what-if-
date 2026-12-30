@@ -1,5 +1,6 @@
 """Managed addon runtime with transactional service lifecycle."""
 from types import MappingProxyType
+from threading import RLock
 from .addons import AddonManager, AddonError, Context
 from .addon_services import ServiceRegistry
 
@@ -25,7 +26,7 @@ class Runtime(AddonManager):
         super().__init__(services)
         self.registry = ServiceRegistry()
         self._publishers = {}
-        self._lifecycle_lock = __import__('threading').RLock()
+        self._lifecycle_lock = RLock()
 
     def _stop(self, name):
         publisher = self._publishers.pop(name, None)
