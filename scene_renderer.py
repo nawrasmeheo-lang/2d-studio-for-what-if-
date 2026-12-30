@@ -4,6 +4,9 @@ from PIL import Image, ImageDraw, ImageEnhance
 from character_engine import character_frame
 from character_locomotion import locomotion_frame
 from character_rig import render_character
+from character_dynamics import secondary
+from character_face import apply_face
+from character_combat import fight_frame
 from scene_engine import camera_frame, actor_position, speech_level
 
 def point(x,y,a,length):
@@ -51,6 +54,10 @@ def render_frame(scene,time,size=(640,360),background=None):
             frame["x"]=ax*w/scale
             return frame
         pose=locomotion_frame(sample_actor,time,actor["action"])
+        if "combat" in actor:
+            pose=fight_frame(time,actor["combat"]=="attacker",actor.get("hit_time",1.0))
+        pose=secondary(pose,time,actor.get("impulses",()))
+        pose=apply_face(pose,time,actor.get("emotions",()),actor.get("phonemes",()))
         render_character(base,pose,(x*w,y*h),scale)
         draw=ImageDraw.Draw(base)
     cam=camera_frame(time,scene["duration"],scene["mood"])
