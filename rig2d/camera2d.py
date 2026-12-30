@@ -8,6 +8,9 @@ from .scene_schema import CameraKey, point
 class CameraState:
     center: tuple
     zoom: float = 1.0
+    def __post_init__(self):
+        object.__setattr__(self,"center",point(self.center))
+        if not isfinite(self.zoom) or self.zoom<=0: raise ValueError("invalid zoom")
     def project(self, world, viewport):
         x,y=point(world); w,h=point(viewport)
         if w<=0 or h<=0: raise ValueError("invalid viewport")
