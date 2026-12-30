@@ -1,0 +1,37 @@
+"""Managed built-in animation session; reusable across frames."""
+from .addon_bootstrap import create_runtime
+
+class AnimationSession:
+    def __init__(self, native_mesh=False):
+        self.runtime = create_runtime(native_mesh=native_mesh)
+        self.closed = False
+        self.runtime.enable("skin")
+        self.runtime.enable("animation")
+        self.runtime.enable("physics")
+
+    def _call(self, service, *args):
+        if self.closed:
+            raise RuntimeError("session closed")
+        return self.runtime.registry.call(service, *args)
+
+    def sample(self, clip, time):
+        return self._call("animation.sample", clip, time)
+
+    def deform(self, rig, skin, pose=None):
+        return self._call("skin.deform", rig, skin, pose)
+
+    def frame(self, rig, skin, clip, time):
+        return self.deform(rig, skin, self.sample(clip, time))
+
+    def close(self):
+        if not self.closed:
+            for name in ("animation","physics","skin","mesh_acceleration","skeleton"):
+                if self.runtime.entries[name].state == "active":
+                    self.runtime.disable(name)
+            self.closed = True
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
