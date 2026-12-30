@@ -25,6 +25,7 @@ class Runtime(AddonManager):
         super().__init__(services)
         self.registry = ServiceRegistry()
         self._publishers = {}
+        self._lifecycle_lock = __import__('threading').RLock()
 
     def _stop(self, name):
         publisher = self._publishers.pop(name, None)
@@ -36,6 +37,18 @@ class Runtime(AddonManager):
             self.registry.revoke(name)
 
     def enable(self, name):
+        with self._lifecycle_lock:
+            return self._enable_locked(name)
+
+    def disable(self, name, cascade=False):
+        with self._lifecycle_lock:
+            return super().disable(name, cascade)
+
+    def reset(self, name):
+        with self._lifecycle_lock:
+            return super().reset(name)
+
+    def _enable_locked(self, name):
         plan = self.order([name])
         started = []
         current = None
@@ -54,6 +67,9 @@ class Runtime(AddonManager):
                     "publish": publisher.publish,
                     "call": self.registry.call,
                 })))
+                published = {cap for provider, cap, version in self.registry.snapshot() if provider == current}
+                if published != set(entry.manifest.provides):
+                    raise AddonError(f"service contract mismatch: {current}")
                 publisher.close()
                 entry.state = "active"
                 entry.error = None
@@ -66,6 +82,8 @@ class Runtime(AddonManager):
                 try:
                     if entry.instance is not None:
                         entry.instance.stop()
+                except Exception:
+                    pass
                 finally:
                     self.registry.revoke(current)
                     entry.instance = None
