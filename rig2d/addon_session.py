@@ -7,9 +7,13 @@ class AnimationSession:
         self.runtime = create_runtime(native_mesh=native_mesh)
         self.closed = False
         self.metrics = Metrics()
-        self.runtime.enable("skin")
-        self.runtime.enable("animation")
-        self.runtime.enable("physics")
+        try:
+            self.runtime.enable("skin")
+            self.runtime.enable("animation")
+            self.runtime.enable("physics")
+        except Exception:
+            self.close()
+            raise
 
     def _call(self, service, *args):
         if self.closed:
@@ -37,10 +41,13 @@ class AnimationSession:
 
     def close(self):
         if not self.closed:
-            for name in ("animation","physics","skin","mesh_acceleration","skeleton"):
-                if self.runtime.entries[name].state == "active":
-                    self.runtime.disable(name)
-            self.closed = True
+            try:
+                active = [name for name, entry in self.runtime.entries.items() if entry.state == "active"]
+                for name in reversed(self.runtime.order(active)):
+                    if self.runtime.entries[name].state == "active":
+                        self.runtime.disable(name)
+            finally:
+                self.closed = True
 
     def __enter__(self):
         return self
