@@ -10,6 +10,27 @@ class Performance:
         for c in self.clips:
             if c["action"] not in ACTIONS or c["end"]<=c["start"]:
                 raise ValueError("Invalid motion clip")
+    def sample_smooth(self,t,transition=.12):
+        """Crossfade adjacent motion clips around a boundary; pure random-access evaluation."""
+        from character_physics import blend_frames
+        if transition<=0: return self.sample(t)
+        for a,b in zip(self.clips,self.clips[1:]):
+            boundary=b["start"]
+            if abs(a["end"]-boundary)<1e-8 and boundary-transition<=t<=boundary+transition:
+                # Evaluate each clip on its own local timeline rather than mutating the director.
+                def clip_frame(c,at):
+                    local=max(0.,at-c["start"]); duration=c["end"]-c["start"]
+                    phase=local if c["action"] in ("walk","run","idle") else min(1.,local/duration)
+                    frame=character_frame(c["action"],phase)
+                    frame["x"]=c.get("from",0.)+(c.get("to",c.get("from",0.))-c.get("from",0.))*smooth(min(1.,local/duration))
+                    return frame
+                left=clip_frame(a,t); right=clip_frame(b,t)
+                out=blend_frames(left,right,(t-boundary+transition)/(2*transition))
+                semantic=self.sample(t)
+                out["expression"]=semantic["expression"]; out["mouth"]=semantic["mouth"]; out["blink"]=semantic["blink"]
+                return out
+        return self.sample(t)
+
     def sample_locked(self,t):
         """Render-ready sample with deterministic locomotion foot locking."""
         from character_locomotion import decorate_performance
