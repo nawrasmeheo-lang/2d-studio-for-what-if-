@@ -11,8 +11,13 @@ class MotionEvent:
     end:float
     name:str
     strength:float=1.
+    travel:float=0.
     def __post_init__(self):
-        if not all(isfinite(x) for x in (self.start,self.end,self.strength)) or self.start<0 or self.end<=self.start or not 0<=self.strength<=1:raise ValueError("invalid event")
+        if not all(isfinite(x) for x in (self.start,self.end,self.strength,self.travel)) or self.start<0 or self.end<=self.start or not 0<=self.strength<=1:raise ValueError("invalid event")
+    def displacement(self,t):
+        """Persistent smooth root displacement; travel is signed world distance."""
+        u=max(0.,min(1.,(t-self.start)/(self.end-self.start)))
+        return self.travel*self.strength*(u-sin(2*pi*u)/(2*pi))
     def weight(self,t):
         if not self.start<=t<self.end:return 0.
         phase=(t-self.start)/(self.end-self.start)
@@ -38,9 +43,11 @@ class MotionController:
     def sample(self,t,events=(),cues=()):
         if not isfinite(t) or t<0:raise ValueError("invalid time")
         pose={n:b.rest for n,b in self.rig.bones.items()}
-        channels={}
+        channels={};travel=0.
         for event in events:
             if event.name not in ("walk","run","jump","idle"):raise ValueError("unknown motion "+event.name)
+            if event.travel and event.name not in ("walk","run"):raise ValueError("travel requires walk or run")
+            travel+=event.displacement(t)
             channels[event.name]=max(channels.get(event.name,0),event.weight(t))
         walk=channels.get("walk",0);run=channels.get("run",0);jump=channels.get("jump",0)
         speed=walk+2*run;phase=2*pi*t*(1.5+1.2*run)
@@ -57,6 +64,6 @@ class MotionController:
             rotate(side+"_lower_leg",jump*.65)
         rotate("torso",run*.12+jump*.08)
         if "root" in pose:
-            p=pose["root"];pose["root"]=Transform(p.x,p.y-abs(sin(phase))*speed*2-jump*18,p.rotation,p.sx,p.sy)
+            p=pose["root"];pose["root"]=Transform(p.x+travel,p.y-abs(sin(phase))*speed*2-jump*18,p.rotation,p.sx,p.sy)
         pose=breathing(pose,t,amplitude=.015*(1-max(walk,run,jump)))
         return combine(pose,self.poses,cues,t)
