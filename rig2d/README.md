@@ -1,0 +1,2 @@
+# Rig2D core
+Pure Python hierarchical affine transforms, inverse bind matrices, normalized multi-bone linear blend skinning and keyed clips. Run python -m unittest discover -s tests -p test_rig2d.py from repository root. This is a mathematical core only; existing renderers are not replaced. Texture rasterization, asset artwork and production visual quality remain separate work.
