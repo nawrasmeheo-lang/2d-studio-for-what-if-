@@ -1,10 +1,12 @@
 """Managed built-in animation session; reusable across frames."""
 from .addon_bootstrap import create_runtime
+from .addon_metrics import Metrics
 
 class AnimationSession:
     def __init__(self, native_mesh=False):
         self.runtime = create_runtime(native_mesh=native_mesh)
         self.closed = False
+        self.metrics = Metrics()
         self.runtime.enable("skin")
         self.runtime.enable("animation")
         self.runtime.enable("physics")
@@ -12,7 +14,10 @@ class AnimationSession:
     def _call(self, service, *args):
         if self.closed:
             raise RuntimeError("session closed")
-        return self.runtime.registry.call(service, *args)
+        return self.metrics.call(self.runtime.registry, service, *args)
+
+    def report(self):
+        return self.metrics.report()
 
     def sample(self, clip, time):
         return self._call("animation.sample", clip, time)
