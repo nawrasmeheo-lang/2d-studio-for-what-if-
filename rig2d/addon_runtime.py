@@ -1,0 +1,76 @@
+"""Managed addon runtime with transactional service lifecycle."""
+from types import MappingProxyType
+from .addons import AddonManager, AddonError, Context
+from .addon_services import ServiceRegistry
+
+class Publisher:
+    def __init__(self, registry, manifest):
+        self._registry = registry
+        self._manifest = manifest
+        self._open = True
+
+    def publish(self, capability, handler, version=1):
+        if not self._open:
+            raise AddonError("publisher closed")
+        if capability not in self._manifest.provides:
+            raise AddonError(f"undeclared capability: {capability}")
+        self._registry.publish(self._manifest.id, capability, version, handler)
+
+    def close(self):
+        self._open = False
+
+class Runtime(AddonManager):
+    """Trusted synchronous addons. Service publication only during start."""
+    def __init__(self, services=None):
+        super().__init__(services)
+        self.registry = ServiceRegistry()
+        self._publishers = {}
+
+    def _stop(self, name):
+        publisher = self._publishers.pop(name, None)
+        if publisher:
+            publisher.close()
+        try:
+            super()._stop(name)
+        finally:
+            self.registry.revoke(name)
+
+    def enable(self, name):
+        plan = self.order([name])
+        started = []
+        current = None
+        try:
+            for current in plan:
+                entry = self.entries[current]
+                if entry.state == "active":
+                    continue
+                if entry.state == "failed":
+                    raise AddonError(f"addon failed: {current}")
+                publisher = Publisher(self.registry, entry.manifest)
+                self._publishers[current] = publisher
+                entry.instance = entry.factory()
+                entry.instance.start(Context(MappingProxyType({
+                    **self.context.services,
+                    "publish": publisher.publish,
+                    "call": self.registry.call,
+                })))
+                publisher.close()
+                entry.state = "active"
+                entry.error = None
+                started.append(current)
+        except Exception as exc:
+            if current and current in self._publishers and current not in started:
+                entry = self.entries[current]
+                publisher = self._publishers.pop(current)
+                publisher.close()
+                try:
+                    if entry.instance is not None:
+                        entry.instance.stop()
+                finally:
+                    self.registry.revoke(current)
+                    entry.instance = None
+                    entry.state = "failed"
+                    entry.error = str(exc)
+            for item in reversed(started):
+                self._stop(item)
+            raise AddonError(f"activation failed: {name}") from exc
