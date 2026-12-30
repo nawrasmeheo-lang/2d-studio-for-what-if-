@@ -11,7 +11,7 @@ def segment(draw,a,b,width,color):
     draw.line((a,b),fill=color,width=width)
     for x,y in (a,b):
         draw.ellipse((x-width/2,y-width/2,x+width/2,y+width/2),fill=color)
-def render_character(image,frame,origin,scale=1,palette=None):
+def render_legacy_character(image,frame,origin,scale=1,palette=None):
     from PIL import ImageDraw
     colors={"outline":(20,20,27),"skin":(218,171,132),"cloth":(110,44,53),"legs":(65,72,85),"eye":(24,20,25)}
     colors.update(palette or {})
@@ -43,4 +43,12 @@ def render_character(image,frame,origin,scale=1,palette=None):
         d.line((ex-2*scale,ey-4*scale-face["brow"]*scale,ex+2*scale,ey-4*scale+face["brow"]*scale),fill=colors["eye"],width=max(1,round(scale)))
     my=y+5*scale; mw=(1+5*face["mouth"])*scale
     d.ellipse((x-3*scale,my,x+3*scale,my+mw),fill=colors["eye"])
+    return pts
+
+from silhouette_rig import draw_silhouette
+
+def render_character(image,frame,origin,scale=1,palette=None,style='hoodie'):
+    raw=frame.get("skeleton_override") or skeleton(frame)
+    pts={k:transform(v,(origin[0],origin[1]+frame["root_y"]*scale),scale,frame["torso_rotation"],frame["facing"]) for k,v in raw.items()}
+    draw_silhouette(image,pts,frame,scale,palette,style)
     return pts
