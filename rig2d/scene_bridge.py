@@ -27,9 +27,8 @@ def build_players(scene, registry):
     return players
 
 def render_mesh_scene(scene, time, registry, size=(640,360), background=None):
-    from scene_renderer import render_frame
-    players = build_players(scene, registry)
-    return render_frame(scene, time, size, background, mesh_players=players)
+    """Compatibility wrapper for one-shot rendering; use MeshSceneSession for sequences."""
+    return MeshSceneSession(scene, registry).frame(time, size, background)
 
 
 class MeshSceneSession:
