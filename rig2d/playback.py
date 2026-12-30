@@ -54,8 +54,8 @@ class PerformancePlayer:
         dt=t-self.state.time
         if not self.state.angular:
             self.state.angular={n:Spring((pose[n].rotation,0.)) for n in self.secondary_bones if n in pose}
-        pose,feet=self.contact_rig.step(pose,self.state.feet,gait_contacts(t,self.events))
         pose,angular=self.controller.secondary_pose(pose,self.state.angular,dt,self.secondary_bones)
+        pose,feet=self.contact_rig.step(pose,self.state.feet,gait_contacts(t,self.events))
         pose,chains=self.secondary_rig.step(pose,self.state.chains,dt,self.wind,self.gravity)
         self.state.angular=angular;self.state.chains=chains;self.state.feet=feet;self.state.time=t
         return pose
