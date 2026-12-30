@@ -21,6 +21,15 @@ class CharacterAssetTests(unittest.TestCase):
             moved=c.render({"root":Transform(8,4)},(32,32),1)
             self.assertEqual(rest.getpixel((4,8))[3],255)
             self.assertEqual(moved.getpixel((4,8))[3],0)
+    def test_automatic_render(self):
+        from rig2d.motion_controller import MotionEvent
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);data=self.fixture(root)
+            path=root/'character.json';path.write_text(json.dumps(data))
+            c=load_character(path)
+            image=c.render_motion(.25,(32,32),[MotionEvent(0,1,'jump')],quality=1)
+            self.assertEqual(image.size,(32,32))
+            self.assertIsNotNone(image.getbbox())
     def test_path_escape(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);data=self.fixture(root)
