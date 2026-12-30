@@ -12,6 +12,10 @@ class Character:
         self.parts=tuple(parts)
     def render(self,pose,size,quality=2,safe=False):
         return render_scene(self.parts,pose,size,quality,safe)
+    def render_motion(self,t,size,events=(),cues=(),poses=None,quality=2,safe=True):
+        from .motion_controller import MotionController
+        pose=MotionController(self.rig,poses).sample(t,events,cues)
+        return self.render(pose,size,quality,safe)
 
 def load_character(path):
     """Load version 1 JSON with rest bones and automatically weighted PNG parts."""
