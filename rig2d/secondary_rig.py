@@ -1,8 +1,11 @@
-"""Bone-bound secondary chains for textured character rigs."""
+"""Deterministic bone-bound secondary motion for textured character rigs."""
 from dataclasses import dataclass
-from math import cos,sin,isfinite
-from .core import Transform,apply,inverse
+from math import atan2,hypot,isfinite
+from .core import Transform,apply,inverse,mul
 from .secondary import SecondaryChain
+
+def _vector(m,v):
+    return (m[0]*v[0]+m[1]*v[1],m[3]*v[0]+m[4]*v[1])
 
 @dataclass(frozen=True)
 class ChainBinding:
@@ -15,45 +18,53 @@ class ChainBinding:
     def __post_init__(self):
         if not self.bones or len(self.bones)!=len(self.lengths):raise ValueError("chain size mismatch")
         if len(set(self.bones))!=len(self.bones) or self.root in self.bones:raise ValueError("duplicate chain bone")
+        if len(self.direction)!=2 or not all(isfinite(x) for x in self.direction) or hypot(*self.direction)<1e-9:raise ValueError("invalid direction")
         SecondaryChain(self.lengths,self.frequency,self.damping)
 
 class SecondaryRig:
     def __init__(self,rig,bindings):
-        self.rig=rig;self.bindings=tuple(bindings)
-        used=set()
-        for binding in self.bindings:
-            if binding.root not in rig.bones:raise ValueError("unknown root")
-            parent=binding.root
-            for name in binding.bones:
+        self.rig=rig;self.bindings=tuple(bindings);self.chains=[];used=set()
+        for b in self.bindings:
+            if b.root not in rig.bones or b.root in used:raise ValueError("unknown or simulated root")
+            parent=b.root
+            for name in b.bones:
                 if name not in rig.bones or rig.bones[name].parent!=parent:raise ValueError("chain must follow hierarchy")
                 if name in used:raise ValueError("overlapping chains")
                 used.add(name);parent=name
+            for name in b.bones[1:]:
+                rest=rig.bones[name].rest
+                if hypot(rest.x,rest.y)<1e-9:raise ValueError("zero length rest segment")
+            self.chains.append(SecondaryChain(b.lengths,b.frequency,b.damping))
+
     def step(self,pose,state,dt,wind=(0.,0.),gravity=(0.,30.)):
         if not isfinite(dt) or dt<0:raise ValueError("invalid dt")
-        out=dict(pose);next_state=dict(state)
-        for index,b in enumerate(self.bindings):
-            world=self.rig.world(out);matrix=world[b.root]
+        out=dict(pose);next_state={}
+        for index,(b,chain) in enumerate(zip(self.bindings,self.chains)):
+            root_matrix=self.rig.world(out)[b.root]
             first=self.rig.bones[b.bones[0]].rest
-            root=apply(matrix,(first.x,first.y))
-            direction=(matrix[0]*b.direction[0]+matrix[1]*b.direction[1],matrix[3]*b.direction[0]+matrix[4]*b.direction[1])
-            chain=SecondaryChain(b.lengths,b.frequency,b.damping)
+            root=apply(root_matrix,(first.x,first.y))
+            direction=_vector(root_matrix,b.direction)
             previous=state.get(index,chain.rest(root,direction))
             result=chain.step(previous,root,direction,dt,wind,gravity)
             next_state[index]=result
-            parent=b.root
+            parent_matrix=root_matrix
             for i,name in enumerate(b.bones):
-                world=self.rig.world(out)
-                parent_matrix=world[parent]
-                a=apply(inverse(parent_matrix),result.points[i]);z=apply(inverse(parent_matrix),result.points[i+1])
-                # Rest child offset defines bone axis. For terminal bones use next simulated segment.
-                import math
-                axis=self.rig.bones[b.bones[i+1]].rest if i+1<len(b.bones) else None
-                if axis is None:
-                    old=out.get(name,self.rig.bones[name].rest)
-                    out[name]=Transform(a[0],a[1],old.rotation,old.sx,old.sy)
+                inv=inverse(parent_matrix)
+                a=apply(inv,result.points[i]);z=apply(inv,result.points[i+1])
+                rest=self.rig.bones[name].rest
+                if len(b.bones)==1:
+                    axis=b.direction
+                elif i+1<len(b.bones):
+                    child=self.rig.bones[b.bones[i+1]].rest
+                    axis=(child.x,child.y)
                 else:
-                    angle=math.atan2(z[1]-a[1],z[0]-a[0])-math.atan2(axis.y,axis.x)
-                    old=out.get(name,self.rig.bones[name].rest)
-                    out[name]=Transform(a[0],a[1],angle,old.sx,old.sy)
-                parent=name
+                    axis=(rest.x,rest.y)
+                old=out.get(name,rest)
+                reference=(axis[0]*old.sx,axis[1]*old.sy)
+                desired=(z[0]-a[0],z[1]-a[1])
+                if hypot(*reference)<1e-9 or hypot(*desired)<1e-9:raise ValueError("degenerate chain orientation")
+                rotation=atan2(desired[1],desired[0])-atan2(reference[1],reference[0])
+                local=Transform(a[0],a[1],rotation,old.sx,old.sy)
+                out[name]=local
+                parent_matrix=mul(parent_matrix,local.matrix())
         return out,next_state
