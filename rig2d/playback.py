@@ -6,6 +6,7 @@ from .motion_controller import MotionController
 from .secondary import Spring,lock_foot,FootLock
 from .render_cache import RenderCache
 from .secondary_rig import SecondaryRig
+from .contact_rig import ContactRig,gait_contacts
 
 @dataclass
 class PlaybackState:
@@ -19,12 +20,13 @@ class PlaybackState:
         if self.chains is None:self.chains={}
 
 class PerformancePlayer:
-    def __init__(self,character,events=(),cues=(),poses=None,secondary_bones=("torso","head"),chain_bindings=(),wind=(0.,0.),gravity=(0.,30.)):
+    def __init__(self,character,events=(),cues=(),poses=None,secondary_bones=("torso","head"),chain_bindings=(),wind=(0.,0.),gravity=(0.,30.),leg_bindings=()):
         self.character=character
         self.events=tuple(events);self.cues=tuple(cues)
         self.controller=MotionController(character.rig,poses)
         self.secondary_bones=tuple(secondary_bones)
         self.secondary_rig=SecondaryRig(character.rig,chain_bindings)
+        self.contact_rig=ContactRig(character.rig,leg_bindings)
         self.wind=wind;self.gravity=gravity
         self.state=PlaybackState()
         self._tick_state=PlaybackState();self._tick_index=0
@@ -52,9 +54,10 @@ class PerformancePlayer:
         dt=t-self.state.time
         if not self.state.angular:
             self.state.angular={n:Spring((pose[n].rotation,0.)) for n in self.secondary_bones if n in pose}
+        pose,feet=self.contact_rig.step(pose,self.state.feet,gait_contacts(t,self.events))
         pose,angular=self.controller.secondary_pose(pose,self.state.angular,dt,self.secondary_bones)
         pose,chains=self.secondary_rig.step(pose,self.state.chains,dt,self.wind,self.gravity)
-        self.state.angular=angular;self.state.chains=chains;self.state.time=t
+        self.state.angular=angular;self.state.chains=chains;self.state.feet=feet;self.state.time=t
         return pose
     def frame(self,t,size,quality=2,safe=True):
         return self.cache.scene(self.character.parts,self.advance(t),size,quality,safe)
