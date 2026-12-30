@@ -34,3 +34,14 @@ python -m unittest discover -s tests -p 'test_native_backend.py'
 Run the parity and timing probe with `python -m rig2d.addon_verify`.
 Use `session.render_frame(character, clip, time, size)` to rasterize addon-deformed textures.
 Compare Python and native output before enabling native acceleration in production.
+
+
+## Lifecycle guarantees
+
+- Built-in service contracts must publish exactly their declared capabilities.
+- A capability version has one provider at a time; alternate providers require explicit replacement outside this API.
+- Startup failure revokes partially published services and rolls back newly started dependencies.
+- Session shutdown uses reverse dependency order.
+- Addons are trusted in-process Python code, not sandboxed third-party packages.
+- Physics services remain separate from the stateless keyed rendering session; use PerformancePlayer for stateful secondary motion.
+- These guarantees require the contract test suite to pass on the actual target environment.
