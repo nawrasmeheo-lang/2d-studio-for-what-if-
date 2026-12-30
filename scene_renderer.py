@@ -2,6 +2,8 @@
 import math
 from PIL import Image, ImageDraw, ImageEnhance
 from character_engine import character_frame
+from character_locomotion import locomotion_frame
+from character_rig import render_character
 from scene_engine import camera_frame, actor_position, speech_level
 
 def point(x,y,a,length):
@@ -42,8 +44,15 @@ def render_frame(scene,time,size=(640,360),background=None):
     draw=ImageDraw.Draw(base)
     for actor in scene["actors"]:
         x,y=actor_position(actor,time,scene["duration"])
-        pose=character_frame(actor["action"],time,actor["expression"],speech_level(actor,time))
-        draw_actor(draw,x*w,y*h+pose["root_y"],min(w/640,h/360),pose)
+        scale=min(w/640,h/360)
+        def sample_actor(t):
+            ax,_=actor_position(actor,t,scene["duration"])
+            frame=character_frame(actor["action"],t,actor["expression"],speech_level(actor,t))
+            frame["x"]=ax*w/scale
+            return frame
+        pose=locomotion_frame(sample_actor,time,actor["action"])
+        render_character(base,pose,(x*w,y*h),scale)
+        draw=ImageDraw.Draw(base)
     cam=camera_frame(time,scene["duration"],scene["mood"])
     z=cam["zoom"]
     cropw,croph=int(w/z),int(h/z)
