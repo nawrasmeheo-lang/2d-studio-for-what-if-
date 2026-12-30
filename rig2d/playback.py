@@ -4,22 +4,27 @@ from math import isfinite
 from .motion_controller import MotionController
 from .secondary import Spring,lock_foot,FootLock
 from .render_cache import RenderCache
+from .secondary_rig import SecondaryRig
 
 @dataclass
 class PlaybackState:
     time:float=0.
     angular:dict=None
     feet:dict=None
+    chains:dict=None
     def __post_init__(self):
         if self.angular is None:self.angular={}
         if self.feet is None:self.feet={}
+        if self.chains is None:self.chains={}
 
 class PerformancePlayer:
-    def __init__(self,character,events=(),cues=(),poses=None,secondary_bones=("torso","head")):
+    def __init__(self,character,events=(),cues=(),poses=None,secondary_bones=("torso","head"),chain_bindings=(),wind=(0.,0.),gravity=(0.,30.)):
         self.character=character
         self.events=tuple(events);self.cues=tuple(cues)
         self.controller=MotionController(character.rig,poses)
         self.secondary_bones=tuple(secondary_bones)
+        self.secondary_rig=SecondaryRig(character.rig,chain_bindings)
+        self.wind=wind;self.gravity=gravity
         self.state=PlaybackState()
         self.cache=RenderCache()
     def reset(self):self.state=PlaybackState()
@@ -42,7 +47,8 @@ class PerformancePlayer:
         if not self.state.angular:
             self.state.angular={n:Spring((pose[n].rotation,0.)) for n in self.secondary_bones if n in pose}
         pose,angular=self.controller.secondary_pose(pose,self.state.angular,dt,self.secondary_bones)
-        self.state.angular=angular;self.state.time=t
+        pose,chains=self.secondary_rig.step(pose,self.state.chains,dt,self.wind,self.gravity)
+        self.state.angular=angular;self.state.chains=chains;self.state.time=t
         return pose
     def frame(self,t,size,quality=2,safe=True):
         return self.cache.scene(self.character.parts,self.advance(t),size,quality,safe)
