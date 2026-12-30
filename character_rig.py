@@ -26,14 +26,21 @@ def render_character(image,frame,origin,scale=1,palette=None):
     segment(d,pts["neck"],pts["hip"],outline+6,colors["outline"])
     segment(d,pts["neck"],pts["hip"],w+6,colors["cloth"])
     x,y=pts["head"]; radius=12*scale
+    sway=frame.get("hair_sway",0)*20*scale
+    cloth=frame.get("cloth_sway",0)*20*scale
+    d.polygon([(pts["neck"][0]-5*scale,pts["neck"][1]),(pts["hip"][0]-9*scale,pts["hip"][1]+8*scale),(pts["hip"][0]-15*scale+cloth,pts["hip"][1]+14*scale)],fill=colors["cloth"],outline=colors["outline"])
+    d.polygon([(x-12*scale,y),(x-9*scale+sway,y-15*scale),(x+9*scale+sway,y-15*scale),(x+12*scale,y)],fill=colors["outline"])
     d.ellipse((x-radius,y-radius,x+radius,y+radius),fill=colors["skin"],outline=colors["outline"],width=max(1,round(2*scale)))
     face=face_controls(frame["expression"],frame["mouth"],frame["blink"])
+    channels=frame.get("face_channels")
+    if channels:
+        face.update(brow=channels["brow"],smile=channels["smile"],eyes=max(0,1+channels["eye_open"]-channels["blink"]))
     f=frame["facing"]
     for offset in (-4,4):
         ex=x+offset*scale*f; ey=y-2*scale
         ew=max(1,2*scale); eh=max(.5,2*scale*face["eyes"])
         d.ellipse((ex-ew,ey-eh,ex+ew,ey+eh),fill=colors["eye"])
         d.line((ex-2*scale,ey-4*scale-face["brow"]*scale,ex+2*scale,ey-4*scale+face["brow"]*scale),fill=colors["eye"],width=max(1,round(scale)))
-    my=y+5*scale; mw=(2+3*face["mouth"])*scale
+    my=y+5*scale; mw=(1+5*face["mouth"])*scale
     d.ellipse((x-3*scale,my,x+3*scale,my+mw),fill=colors["eye"])
     return pts
