@@ -31,4 +31,6 @@ python -m pip install maturin
 python -m pip install ./native_core
 python -m unittest discover -s tests -p 'test_native_backend.py'
 ```
+Run the parity and timing probe with `python -m rig2d.addon_verify`.
+Use `session.render_frame(character, clip, time, size)` to rasterize addon-deformed textures.
 Compare Python and native output before enabling native acceleration in production.
