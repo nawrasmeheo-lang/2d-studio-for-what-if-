@@ -637,6 +637,9 @@ class Editor(QMainWindow):
         self.character=QLineEdit(); charrow=QHBoxLayout(); charrow.addWidget(self.character)
         charbtn=QPushButton("Browse"); charbtn.clicked.connect(lambda:self.pick_file(self.character,"Character JSON (*.json)")); charrow.addWidget(charbtn)
         form.addRow("Character asset (relative to environment folder)",charrow)
+        self.character_roster=QLineEdit(); rosterrow=QHBoxLayout(); rosterrow.addWidget(self.character_roster)
+        rosterbtn=QPushButton("Browse roster JSON"); rosterbtn.clicked.connect(lambda:self.pick_file(self.character_roster,"JSON files (*.json)")); rosterrow.addWidget(rosterbtn)
+        form.addRow("Character roster (name to asset paths, optional)",rosterrow)
         storybtn=QPushButton("AI: Plan story into scenes"); storybtn.clicked.connect(self.ai_plan_story); form.addRow(storybtn)
         self.image_prompt=QLineEdit(); self.image_prompt.setPlaceholderText("Describe an original 2D background or concept image")
         form.addRow("Image prompt",self.image_prompt)
@@ -694,6 +697,7 @@ class Editor(QMainWindow):
         story = self.story.toPlainText().strip()
         env = Path(self.environment.text()).expanduser()
         character = self.character.text().strip()
+        roster_path = self.character_roster.text().strip()
         provider = self.selected_provider()
         if not story:
             QMessageBox.warning(self, "Missing story", "اكتب القصة أولاً."); return
@@ -736,6 +740,15 @@ class Editor(QMainWindow):
             QMessageBox.warning(self, "Missing environment", "اختر ملف بيئة JSON صالحاً."); return
         if not character:
             QMessageBox.warning(self, "Missing character", "أدخل مسار ملف الشخصية."); return
+        character_assets = None
+        if roster_path:
+            try:
+                roster_file = Path(roster_path).expanduser()
+                character_assets = json.loads(roster_file.read_text(encoding="utf-8"))
+                if not isinstance(character_assets, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in character_assets.items()):
+                    raise ValueError("roster must map character names to relative asset paths")
+            except Exception as exc:
+                QMessageBox.warning(self, "Invalid character roster", str(exc)); return
         if narration and not Path(narration).is_file():
             QMessageBox.warning(self, "Missing audio", "ملف التعليق الصوتي غير موجود."); return
         output, _ = QFileDialog.getSaveFileName(self, "Export episode", "output/episode.mp4", "MP4 video (*.mp4)")
@@ -745,7 +758,7 @@ class Editor(QMainWindow):
             story_path = Path(output).with_suffix(".story.txt")
             story_path.parent.mkdir(parents=True, exist_ok=True)
             story_path.write_text(story, encoding="utf-8")
-            result = produce_story(story_path, env, character, output, ai_provider=provider, narration=narration, target_duration_seconds=target_duration)
+            result = produce_story(story_path, env, character, output, ai_provider=provider, narration=narration, target_duration_seconds=target_duration, character_assets=character_assets)
             return json.dumps(result, ensure_ascii=False, indent=2)
         self.run_ai(work)
 
