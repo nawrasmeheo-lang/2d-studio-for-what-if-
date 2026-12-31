@@ -138,11 +138,6 @@ class Stage(QWidget):
         self.prop_selected.emit(-1)
         self.update()
         return
-        for key in self.pose:
-            if (self.origin(key) - pos).manhattanLength() < 24:
-                self.drag = key
-                return
-
     def mouseMoveEvent(self, event):
         if self.object_drag is not None:
             obj = self.objects[self.object_drag]
