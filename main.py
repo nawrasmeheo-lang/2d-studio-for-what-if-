@@ -628,11 +628,15 @@ class Editor(QMainWindow):
         self.stage.update()
 
     def build_ai_panel(self, parent):
-        render_group = QGroupBox("Pro Render — Direct2D / Direct3D 11")
+        render_group = QGroupBox("Pro Render — Direct2D / Direct3D 11 · MAX QUALITY")
         render_layout = QVBoxLayout(render_group)
         self.render_backend_status = QLabel()
         self.refresh_render_backend_status()
         render_layout.addWidget(self.render_backend_status)
+        quality_label = QLabel("Final export: Quality 4/4 · H.264 CRF 12 · Slow preset · High profile")
+        quality_label.setWordWrap(True)
+        quality_label.setStyleSheet("color:#79dfb0;font-weight:600;")
+        render_layout.addWidget(quality_label)
         render_test_btn = QPushButton("Test specialized renderer")
         render_test_btn.clicked.connect(self.test_specialized_renderer)
         render_layout.addWidget(render_test_btn)
