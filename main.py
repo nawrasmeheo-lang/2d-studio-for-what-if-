@@ -5,7 +5,7 @@ from PySide6.QtCore import Qt, QTimer, QPointF, QThread, Signal, QObject
 from PySide6.QtGui import QPainter, QPen, QColor
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout,
     QHBoxLayout, QPushButton, QSlider, QLabel, QFileDialog, QComboBox,
-    QTextEdit, QLineEdit, QMessageBox, QGroupBox, QFormLayout, QSplitter, QScrollArea)
+    QTextEdit, QLineEdit, QMessageBox, QGroupBox, QFormLayout, QSplitter, QScrollArea, QListWidget)
 
 DEFAULT={"head":[0,-100,0],"torso":[0,-70,0],"left_arm":[-12,-65,-35],"right_arm":[12,-65,35],"left_leg":[-10,0,-15],"right_leg":[10,0,15]}
 LENGTH={"torso":70,"left_arm":65,"right_arm":65,"left_leg":85,"right_leg":85}
@@ -26,12 +26,15 @@ class TaskWorker(QObject):
 
 
 class Stage(QWidget):
+    prop_selected = Signal(int)
     def __init__(self):
         super().__init__()
         self.pose = {k: v[:] for k, v in DEFAULT.items()}
         self.objects = []
         self.drag = None
         self.object_drag = None
+        self.selected_prop = -1
+        self.background = '#263448'
         self.drag_offset = QPointF()
         self.setMinimumSize(480, 300)
 
@@ -41,6 +44,8 @@ class Stage(QWidget):
 
     def add_prop(self, kind):
         self.objects.append({'kind': kind, 'x': self.width() / 2, 'y': self.height() / 2 + 90, 'scale': 1.0, 'rotation': 0})
+        self.selected_prop = len(self.objects) - 1
+        self.prop_selected.emit(self.selected_prop)
         self.update()
 
     def paint_prop(self, p, obj):
@@ -76,11 +81,14 @@ class Stage(QWidget):
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.fillRect(self.rect(), QColor('#161c27'))
+        p.fillRect(self.rect(), QColor(self.background))
         p.setPen(QPen(QColor('#29384b'), 1))
         for x in range(0, self.width(), 40): p.drawLine(x, 0, x, self.height())
         for y in range(0, self.height(), 40): p.drawLine(0, y, self.width(), y)
-        for obj in self.objects: self.paint_prop(p, obj)
+        for index, obj in enumerate(self.objects):
+            self.paint_prop(p, obj)
+            if index == self.selected_prop:
+                p.save(); p.setPen(QPen(QColor('#7bdcff'), 1, Qt.PenStyle.DashLine)); p.setBrush(Qt.BrushStyle.NoBrush); p.drawRect(obj['x'] - 76 * obj.get('scale', 1), obj['y'] - 76 * obj.get('scale', 1), 152 * obj.get('scale', 1), 152 * obj.get('scale', 1)); p.restore()
         p.setPen(QPen(QColor('#e9ba78'), 9))
         for key, values in self.pose.items():
             a = self.origin(key)
@@ -97,8 +105,14 @@ class Stage(QWidget):
             obj = self.objects[index]
             if abs(pos.x() - obj['x']) < 75 * obj.get('scale', 1) and abs(pos.y() - obj['y']) < 75 * obj.get('scale', 1):
                 self.object_drag = index
+                self.selected_prop = index
+                self.prop_selected.emit(index)
                 self.drag_offset = pos - QPointF(obj['x'], obj['y'])
+                self.update()
                 return
+        self.selected_prop = -1
+        self.prop_selected.emit(-1)
+        self.update()
         for key in self.pose:
             if (self.origin(key) - pos).manhattanLength() < 24:
                 self.drag = key
@@ -128,6 +142,7 @@ class Editor(QMainWindow):
         self.scene_keys = {}
         self.scene_poses = {}
         self.scene_objects = {}
+        self.scene_backgrounds = {}
         self.active_scene = 0
         self.frame_count = 240
         self.fps = 24
@@ -265,10 +280,14 @@ class Editor(QMainWindow):
         self.scene_keys[str(self.active_scene)] = self.keys
         self.scene_poses[str(self.active_scene)] = {k: list(v) for k, v in self.stage.pose.items()}
         self.scene_objects[str(self.active_scene)] = [dict(obj) for obj in self.stage.objects]
+        self.scene_backgrounds[str(self.active_scene)] = self.stage.background
         self.active_scene = index
         self.keys = self.scene_keys.get(str(index), {})
         self.stage.pose = {k: list(v) for k, v in self.scene_poses.get(str(index), DEFAULT).items()}
         self.stage.objects = [dict(obj) for obj in self.scene_objects.get(str(index), [])]
+        self.stage.background = self.scene_backgrounds.get(str(index), '#263448')
+        self.stage.selected_prop = -1
+        self.sync_prop_controls(-1) if hasattr(self, 'prop_list') else None
         self.stage.update()
         self.slider.setValue(0)
         self.seek(0)
@@ -321,12 +340,11 @@ class Editor(QMainWindow):
         self.statusBar().showMessage(f"Keyframe deleted at frame {frame}", 2500)
 
     def build_prop_panel(self, parent):
-        group = QGroupBox('SCENE PROPS — Furniture & Objects')
+        group = QGroupBox('SCENE LIBRARY — Furniture & Objects')
         box = QVBoxLayout(group)
-        info = QLabel('اختر قطعة لإضافتها للمشهد، ثم اسحبها إلى مكانها.')
+        info = QLabel('أضف الأثاث والديكور، ثم حدّد العنصر لتعديل حجمه ودورانه وترتيبه.')
         info.setWordWrap(True)
         box.addWidget(info)
-        row = None
         for index, (label, kind) in enumerate([('Sofa', 'sofa'), ('Chair', 'chair'), ('Table', 'table'), ('Bed', 'bed'), ('Lamp', 'lamp'), ('Plant', 'plant'), ('Tree', 'tree'), ('Door', 'door'), ('Window', 'window')]):
             if index % 3 == 0:
                 row = QHBoxLayout()
@@ -334,7 +352,96 @@ class Editor(QMainWindow):
             button = QPushButton(label)
             button.clicked.connect(lambda checked=False, item=kind: self.stage.add_prop(item))
             row.addWidget(button)
+        self.prop_list = QListWidget()
+        self.prop_list.setMaximumHeight(120)
+        self.prop_list.currentRowChanged.connect(self.select_prop_from_list)
+        box.addWidget(QLabel('Objects in this scene'))
+        box.addWidget(self.prop_list)
+        self.prop_scale = QSlider(Qt.Orientation.Horizontal)
+        self.prop_scale.setRange(25, 250)
+        self.prop_scale.setValue(100)
+        self.prop_scale.valueChanged.connect(self.update_selected_prop_scale)
+        box.addWidget(QLabel('Scale'))
+        box.addWidget(self.prop_scale)
+        self.prop_rotation = QSlider(Qt.Orientation.Horizontal)
+        self.prop_rotation.setRange(-180, 180)
+        self.prop_rotation.valueChanged.connect(self.update_selected_prop_rotation)
+        box.addWidget(QLabel('Rotation'))
+        box.addWidget(self.prop_rotation)
+        actions = QHBoxLayout()
+        for label, delta in [('Send backward', -1), ('Bring forward', 1)]:
+            btn = QPushButton(label)
+            btn.clicked.connect(lambda checked=False, step=delta: self.reorder_selected_prop(step))
+            actions.addWidget(btn)
+        delete_btn = QPushButton('Delete object')
+        delete_btn.clicked.connect(self.delete_selected_prop)
+        actions.addWidget(delete_btn)
+        box.addLayout(actions)
+        self.background_choice = QComboBox()
+        self.background_choice.addItem('Night studio', '#263448')
+        self.background_choice.addItem('Warm room', '#8a7564')
+        self.background_choice.addItem('Sky blue', '#91b8ce')
+        self.background_choice.addItem('Forest green', '#48634f')
+        self.background_choice.addItem('Paper white', '#e7e1d4')
+        self.background_choice.currentIndexChanged.connect(self.change_background)
+        box.addWidget(QLabel('Scene background'))
+        box.addWidget(self.background_choice)
         parent.addWidget(group)
+        self.stage.prop_selected.connect(self.sync_prop_controls)
+        self.refresh_prop_list()
+
+    def refresh_prop_list(self):
+        if not hasattr(self, 'prop_list'): return
+        self.prop_list.blockSignals(True)
+        self.prop_list.clear()
+        for index, obj in enumerate(self.stage.objects):
+            self.prop_list.addItem(f"{index + 1:02d} · {obj.get('kind', 'object').title()}")
+        self.prop_list.setCurrentRow(self.stage.selected_prop)
+        self.prop_list.blockSignals(False)
+
+    def sync_prop_controls(self, index):
+        self.refresh_prop_list()
+        if 0 <= index < len(self.stage.objects):
+            obj = self.stage.objects[index]
+            self.prop_scale.blockSignals(True); self.prop_scale.setValue(round(obj.get('scale', 1) * 100)); self.prop_scale.blockSignals(False)
+            self.prop_rotation.blockSignals(True); self.prop_rotation.setValue(round(obj.get('rotation', 0))); self.prop_rotation.blockSignals(False)
+
+    def select_prop_from_list(self, index):
+        self.stage.selected_prop = index
+        self.stage.update()
+        self.sync_prop_controls(index)
+
+    def update_selected_prop_scale(self, value):
+        index = self.stage.selected_prop
+        if 0 <= index < len(self.stage.objects):
+            self.stage.objects[index]['scale'] = value / 100
+            self.stage.update()
+
+    def update_selected_prop_rotation(self, value):
+        index = self.stage.selected_prop
+        if 0 <= index < len(self.stage.objects):
+            self.stage.objects[index]['rotation'] = value
+            self.stage.update()
+
+    def reorder_selected_prop(self, step):
+        index = self.stage.selected_prop
+        target = index + step
+        if 0 <= index < len(self.stage.objects) and 0 <= target < len(self.stage.objects):
+            self.stage.objects[index], self.stage.objects[target] = self.stage.objects[target], self.stage.objects[index]
+            self.stage.selected_prop = target
+            self.refresh_prop_list(); self.stage.update()
+
+    def delete_selected_prop(self):
+        index = self.stage.selected_prop
+        if 0 <= index < len(self.stage.objects):
+            self.stage.objects.pop(index)
+            self.stage.selected_prop = min(index, len(self.stage.objects) - 1)
+            self.sync_prop_controls(self.stage.selected_prop)
+            self.stage.update()
+
+    def change_background(self, index):
+        self.stage.background = self.background_choice.itemData(index)
+        self.stage.update()
 
     def build_ai_panel(self, parent):
         group=QGroupBox("AI Studio — OpenAI / Gemini"); form=QFormLayout(group)
@@ -506,7 +613,8 @@ class Editor(QMainWindow):
         self.scene_keys[str(self.active_scene)] = self.keys
         self.scene_poses[str(self.active_scene)] = {k: list(v) for k, v in self.stage.pose.items()}
         self.scene_objects[str(self.active_scene)] = [dict(obj) for obj in self.stage.objects]
-        data = {"format": "what-if-studio", "version": 2, "fps": 24, "frame_count": 240, "active_scene": self.active_scene, "pose": self.stage.pose, "objects": self.stage.objects, "scenes": {k: {"keys": v, "pose": self.scene_poses.get(k, DEFAULT), "objects": self.scene_objects.get(k, [])} for k, v in self.scene_keys.items()}}
+        self.scene_backgrounds[str(self.active_scene)] = self.stage.background
+        data = {"format": "what-if-studio", "version": 2, "fps": 24, "frame_count": 240, "active_scene": self.active_scene, "pose": self.stage.pose, "objects": self.stage.objects, "scenes": {k: {"keys": v, "pose": self.scene_poses.get(k, DEFAULT), "objects": self.scene_objects.get(k, []), "background": self.scene_backgrounds.get(k, "#263448")} for k, v in self.scene_keys.items()}}
         try:
             Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
             self.save_state.setText("●  PROJECT SAVED")
@@ -550,6 +658,7 @@ class Editor(QMainWindow):
             self.scene_poses = {str(scene): payload.get("pose", DEFAULT) for scene, payload in raw_scenes.items() if isinstance(payload, dict)}
             allowed_props = {"sofa", "chair", "table", "bed", "lamp", "plant", "tree", "door", "window"}
             self.scene_objects = {}
+            self.scene_backgrounds = {str(scene): payload.get('background', '#263448') for scene, payload in raw_scenes.items() if isinstance(payload, dict)}
             for scene, payload in raw_scenes.items():
                 props = payload.get("objects", []) if isinstance(payload, dict) else []
                 if not isinstance(props, list) or any(not isinstance(obj, dict) or obj.get("kind") not in allowed_props or not all(isinstance(obj.get(k), (int, float)) for k in ("x", "y")) for obj in props):
@@ -560,6 +669,11 @@ class Editor(QMainWindow):
             self._refresh_timeline_tracks()
             self.stage.pose = {k: list(v) for k, v in self.scene_poses.get(str(active), pose).items()}
             self.stage.objects = [dict(obj) for obj in self.scene_objects.get(str(active), data.get("objects", []))]
+            self.stage.background = self.scene_backgrounds.get(str(active), '#263448')
+            if hasattr(self, 'background_choice'):
+                bg_index = self.background_choice.findData(self.stage.background)
+                self.background_choice.setCurrentIndex(max(0, bg_index))
+            self.sync_prop_controls(-1) if hasattr(self, 'prop_list') else None
             self.stage.update()
             self.slider.setValue(0)
             self.seek(0)
