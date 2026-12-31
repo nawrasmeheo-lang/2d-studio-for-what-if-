@@ -85,7 +85,7 @@ def synthesize_manifest_dialogue(manifest_path: str | Path, output_dir: str | Pa
         if not voice_id:
             voice_id = os.getenv("OPENAI_TTS_VOICE", "alloy") if provider == "openai" else os.getenv("GEMINI_TTS_VOICE", "Kore")
         actor = next((a for a in data.get("actors", [])
-                      if a.get("id", "").startswith(_slug(name) + "_")), None)
+                      if a.get("character_name") == name or a.get("id", "").startswith(_slug(name) + "_")), None)
         if actor is None:
             raise ValueError("dialogue speaker has no matching scene actor: " + name)
         for line in speaker.get("lines", []):
