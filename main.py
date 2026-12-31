@@ -1,5 +1,5 @@
 """What If Studio 2D desktop editor with integrated AI workflow tools."""
-import sys, json, math, os
+import sys, json, math, os, shutil, hashlib
 from pathlib import Path
 from PySide6.QtCore import Qt, QTimer, QPointF, QThread, Signal, QObject
 from PySide6.QtGui import QPainter, QPen, QColor, QPixmap
@@ -709,16 +709,56 @@ class Editor(QMainWindow):
         self.slider.setValue((self.slider.value() + 1) % (self.frame_count + 1))
     def save(self):
         path, _ = QFileDialog.getSaveFileName(self, "Save project", "", "What If Project (*.whatif)")
-        if not path: return
+        if not path:
+            return
+        project_path = Path(path).expanduser().resolve()
+        if project_path.suffix.lower() != ".whatif":
+            project_path = project_path.with_suffix(".whatif")
         self.scene_keys[str(self.active_scene)] = self.keys
         self.scene_poses[str(self.active_scene)] = {k: list(v) for k, v in self.stage.pose.items()}
         self.scene_objects[str(self.active_scene)] = [dict(obj) for obj in self.stage.objects]
         self.scene_backgrounds[str(self.active_scene)] = self.stage.background
         self.scene_background_images[str(self.active_scene)] = self.stage.background_image
-        data = {"format": "what-if-studio", "version": 2, "fps": 24, "frame_count": 240, "active_scene": self.active_scene, "pose": self.stage.pose, "objects": self.stage.objects, "scenes": {k: {"keys": v, "pose": self.scene_poses.get(k, DEFAULT), "objects": self.scene_objects.get(k, []), "background": self.scene_backgrounds.get(k, "#263448"), "background_image": self.scene_background_images.get(k, "")} for k, v in self.scene_keys.items()}}
+        asset_dir = project_path.parent / (project_path.stem + "_assets")
+
+        def package_asset(source):
+            if not source:
+                return ""
+            source_path = Path(source).expanduser().resolve()
+            if not source_path.is_file():
+                raise FileNotFoundError("Missing imported image: " + str(source_path))
+            digest = hashlib.sha256(source_path.read_bytes()).hexdigest()[:16]
+            suffix = source_path.suffix.lower() or ".png"
+            asset_dir.mkdir(parents=True, exist_ok=True)
+            filename = digest + suffix
+            destination = asset_dir / filename
+            if source_path != destination:
+                shutil.copy2(source_path, destination)
+            return (Path(asset_dir.name) / filename).as_posix()
+
         try:
-            Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+            scene_ids = set(self.scene_keys) | set(self.scene_poses) | set(self.scene_objects) | set(self.scene_backgrounds) | set(self.scene_background_images)
+            packed_scenes = {}
+            for scene_id in sorted(scene_ids, key=lambda value: int(value)):
+                objects = [dict(obj) for obj in self.scene_objects.get(scene_id, [])]
+                for obj in objects:
+                    if obj.get("kind") == "image":
+                        obj["path"] = package_asset(obj.get("path", ""))
+                packed_scenes[scene_id] = {
+                    "keys": self.scene_keys.get(scene_id, {}),
+                    "pose": self.scene_poses.get(scene_id, DEFAULT),
+                    "objects": objects,
+                    "background": self.scene_backgrounds.get(scene_id, "#263448"),
+                    "background_image": package_asset(self.scene_background_images.get(scene_id, "")),
+                }
+            data = {
+                "format": "what-if-studio", "version": 3, "fps": self.fps,
+                "frame_count": self.frame_count, "active_scene": self.active_scene,
+                "pose": self.stage.pose, "scenes": packed_scenes,
+            }
+            project_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
             self.save_state.setText("●  PROJECT SAVED")
+            self.statusBar().showMessage("Project and imported images saved together", 4000)
         except (OSError, TypeError, ValueError) as exc:
             QMessageBox.critical(self, "Save failed", str(exc))
 
@@ -765,7 +805,14 @@ class Editor(QMainWindow):
                 props = payload.get("objects", []) if isinstance(payload, dict) else []
                 if not isinstance(props, list) or any(not isinstance(obj, dict) or obj.get("kind") not in allowed_props | {"image"} or (obj.get("kind") == "image" and not isinstance(obj.get("path"), str)) or not all(isinstance(obj.get(k), (int, float)) for k in ("x", "y")) for obj in props):
                     raise ValueError("Invalid scene furniture data")
-                self.scene_objects[str(scene)] = [dict(obj) for obj in props]
+                restored = [dict(obj) for obj in props]
+                for obj in restored:
+                    if obj.get("kind") == "image" and isinstance(obj.get("path"), str) and obj["path"] and not Path(obj["path"]).is_absolute():
+                        obj["path"] = str((Path(path).resolve().parent / obj["path"]).resolve())
+                self.scene_objects[str(scene)] = restored
+            for scene, image_path in list(self.scene_background_images.items()):
+                if isinstance(image_path, str) and image_path and not Path(image_path).is_absolute():
+                    self.scene_background_images[scene] = str((Path(path).resolve().parent / image_path).resolve())
             self.active_scene = active
             self.keys = scenes.get(str(active), {})
             self._refresh_timeline_tracks()
