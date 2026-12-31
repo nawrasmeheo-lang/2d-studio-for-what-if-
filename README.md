@@ -74,3 +74,8 @@ CLI example:
 ```bash
 python produce_story.py story.txt --environment assets/environment.json --character characters/hero/character.json --target-duration-minutes 30 --ai-provider openai --output output/episode.mp4
 ```
+
+
+### AI storyboard expansion for a 30-minute film
+
+When a target runtime is selected, the long-form director calculates the minimum number of distinct story shots (one shot per maximum 12 seconds) and asks the selected AI provider to create them in batches of at most 20. Each batch receives continuity notes from the preceding batch. The planner validates the exact shot count, permitted locations/actions/expressions, normalized character positions, and speech timing before scene manifests are written. A 30-minute target therefore requests at least 150 individually planned beats rather than stretching a handful of scenes. The current storyboard actor schema is still single-hero; multi-character dialogue blocking is a remaining production feature.
