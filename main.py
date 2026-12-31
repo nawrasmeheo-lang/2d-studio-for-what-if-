@@ -1,8 +1,8 @@
 """What If Studio 2D desktop editor with integrated AI workflow tools."""
-import sys, json, math, os, shutil, hashlib
+import sys, json, math, os, shutil, hashlib, io
 from pathlib import Path
 from PySide6.QtCore import Qt, QTimer, QPointF, QThread, Signal, QObject
-from PySide6.QtGui import QPainter, QPen, QColor, QPixmap
+from PySide6.QtGui import QPainter, QPen, QColor, QPixmap, QImage
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout,
     QHBoxLayout, QPushButton, QSlider, QLabel, QFileDialog, QComboBox,
     QTextEdit, QLineEdit, QMessageBox, QGroupBox, QFormLayout, QSplitter, QScrollArea, QListWidget)
@@ -38,6 +38,9 @@ class Stage(QWidget):
         self.selected_prop = -1
         self.background = '#263448'
         self.background_image = ''
+        self.actor = None
+        self.actor_path = ''
+        self.actor_pose = {}
         self.drag_offset = QPointF()
         self.setMinimumSize(480, 300)
 
@@ -116,16 +119,30 @@ class Stage(QWidget):
             self.paint_prop(p, obj)
             if index == self.selected_prop:
                 p.save(); p.setPen(QPen(QColor('#7bdcff'), 1, Qt.PenStyle.DashLine)); p.setBrush(Qt.BrushStyle.NoBrush); p.drawRect(obj['x'] - 76 * obj.get('scale', 1), obj['y'] - 76 * obj.get('scale', 1), 152 * obj.get('scale', 1), 152 * obj.get('scale', 1)); p.restore()
-        p.setPen(QPen(QColor('#e9ba78'), 9))
-        for key, values in self.pose.items():
-            a = self.origin(key)
-            angle = math.radians(values[2])
-            b = a + QPointF(math.sin(angle) * LENGTH.get(key, 0), math.cos(angle) * LENGTH.get(key, 0))
-            if key == 'head':
-                p.setBrush(QColor('#e9ba78')); p.drawEllipse(a, 23, 23)
-            else: p.drawLine(a, b)
-            p.setPen(Qt.PenStyle.NoPen); p.setBrush(QColor('#55c8ff')); p.drawEllipse(a, 5, 5); p.setPen(QPen(QColor('#e9ba78'), 9))
-
+        if self.actor is not None:
+            from rig2d.core import Transform
+            actor_pose = {}
+            for name, delta in self.actor_pose.items():
+                rest = self.actor.rig.bones[name].rest
+                actor_pose[name] = Transform(rest.x + delta[0], rest.y + delta[1], rest.rotation + math.radians(delta[2]), rest.sx, rest.sy)
+            source_size = self.actor.parts[0].texture.size
+            frame = self.actor.render(actor_pose, source_size, quality=1, safe=True)
+            buffer = io.BytesIO()
+            frame.save(buffer, format='PNG')
+            image = QImage.fromData(buffer.getvalue(), 'PNG')
+            pixmap = QPixmap.fromImage(image).scaled(max(1, int(self.width() * 0.62)), max(1, int(self.height() * 0.88)), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+            p.drawPixmap((self.width() - pixmap.width()) // 2, (self.height() - pixmap.height()) // 2, pixmap)
+        else:
+            p.setPen(QPen(QColor('#e9ba78'), 9))
+            for key, values in self.pose.items():
+                a = self.origin(key)
+                angle = math.radians(values[2])
+                b = a + QPointF(math.sin(angle) * LENGTH.get(key, 0), math.cos(angle) * LENGTH.get(key, 0))
+                if key == 'head':
+                    p.setBrush(QColor('#e9ba78')); p.drawEllipse(a, 23, 23)
+                else: p.drawLine(a, b)
+                p.setPen(Qt.PenStyle.NoPen); p.setBrush(QColor('#55c8ff')); p.drawEllipse(a, 5, 5); p.setPen(QPen(QColor('#e9ba78'), 9))
+    
     def mousePressEvent(self, event):
         pos = event.position()
         if self.tool == 'rig':
@@ -174,6 +191,8 @@ class Editor(QMainWindow):
         self.scene_objects = {}
         self.scene_backgrounds = {}
         self.scene_background_images = {}
+        self.scene_actor_poses = {}
+        self.rigged_character_path = ''
         self.active_scene = 0
         self.frame_count = 240
         self.fps = 24
@@ -445,7 +464,8 @@ class Editor(QMainWindow):
 
         rig_group = QGroupBox('LOCAL BONE RIG — Joint controls')
         rig_box = QVBoxLayout(rig_group)
-        rig_note = QLabel('حرّك العظام محلياً: اختر المفصل وعدّل موضعه وزاويته، ثم أضف Keyframe.')
+        self.rig_note = QLabel('حمّل شخصية متعددة الطبقات للتحكم بعظامها، أو استخدم الهيكل التجريبي.')
+        rig_note = self.rig_note
         rig_note.setWordWrap(True)
         rig_box.addWidget(rig_note)
         self.rig_joint = QComboBox()
@@ -466,12 +486,16 @@ class Editor(QMainWindow):
         self.rig_y.valueChanged.connect(lambda value: self.update_rig_joint(1, value))
         self.rig_angle.valueChanged.connect(lambda value: self.update_rig_joint(2, value))
         parent.addWidget(rig_group)
+        load_actor_btn = QPushButton('Load layered character (.json)…')
+        load_actor_btn.clicked.connect(self.load_rigged_character)
+        rig_box.addWidget(load_actor_btn)
         self.sync_rig_controls()
 
     def sync_rig_controls(self, *_):
         if not hasattr(self, 'rig_joint'):
             return
-        values = self.stage.pose[self.rig_joint.currentText()]
+        joint = self.rig_joint.currentText()
+        values = self.stage.actor_pose.get(joint, [0, 0, 0]) if self.stage.actor is not None and joint in self.stage.actor.rig.bones else self.stage.pose.get(joint, [0, 0, 0])
         for slider, value in zip((self.rig_x, self.rig_y, self.rig_angle), values):
             slider.blockSignals(True)
             slider.setValue(round(value))
@@ -479,8 +503,36 @@ class Editor(QMainWindow):
 
     def update_rig_joint(self, axis, value):
         joint = self.rig_joint.currentText()
-        self.stage.pose[joint][axis] = value
+        if self.stage.actor is not None and joint in self.stage.actor.rig.bones:
+            self.stage.actor_pose.setdefault(joint, [0, 0, 0])[axis] = value
+        elif joint in self.stage.pose:
+            self.stage.pose[joint][axis] = value
         self.stage.update()
+
+    def load_rigged_character(self):
+        path, _ = QFileDialog.getOpenFileName(self, 'Load layered Rig2D character', '', 'Character JSON (*.json)')
+        if not path:
+            return
+        try:
+            from rig2d.character import load_character
+            actor = load_character(path)
+            if not actor.parts:
+                raise ValueError('Character has no drawable layers')
+            self.stage.actor = actor
+            self.stage.actor_path = str(Path(path).resolve())
+            self.stage.actor_pose = {}
+            self.rigged_character_path = self.stage.actor_path
+            self.rig_joint.blockSignals(True)
+            self.rig_joint.clear()
+            self.rig_joint.addItems(list(actor.rig.order))
+            self.rig_joint.setCurrentText('head' if 'head' in actor.rig.bones else actor.rig.order[0])
+            self.rig_joint.blockSignals(False)
+            self.rig_note.setText('شخصية محمّلة: ' + str(len(actor.parts)) + ' طبقة / ' + str(len(actor.rig.bones)) + ' عظمة. أضف Keyframe لحفظ الحركة.')
+            self.sync_rig_controls()
+            self.stage.update()
+            self.statusBar().showMessage('Layered character loaded', 3500)
+        except Exception as exc:
+            QMessageBox.critical(self, 'Character load failed', str(exc))
 
     def import_prop_image(self):
         path, _ = QFileDialog.getOpenFileName(self, 'Import scene object image', '', 'Images (*.png *.jpg *.jpeg *.webp)')
@@ -702,6 +754,8 @@ class Editor(QMainWindow):
     def key(self):
         frame = self.slider.value()
         self.keys[frame] = {k: list(v) for k, v in self.stage.pose.items()}
+        if self.stage.actor is not None:
+            self.scene_actor_poses.setdefault(str(self.active_scene), {})[frame] = {k: list(v) for k, v in self.stage.actor_pose.items()}
         self.scene_keys[str(self.scene_select.currentIndex())] = self.keys
         self.status.setText(f"Frame {frame} / {self.frame_count}  ·  {len(self.keys)} keyframes")
         self.statusBar().showMessage(f"Keyframe added at frame {frame}", 2500)
@@ -721,6 +775,17 @@ class Editor(QMainWindow):
                         delta = (delta + 180.0) % 360.0 - 180.0
                     values.append(va[axis] + delta * t)
                 self.stage.pose[joint] = values
+        actor_keys = self.scene_actor_poses.get(str(self.active_scene), {})
+        if self.stage.actor is not None and actor_keys:
+            actor_frames = sorted(actor_keys)
+            aa = max((k for k in actor_frames if k <= f), default=actor_frames[0])
+            bb = min((k for k in actor_frames if k >= f), default=actor_frames[-1])
+            blend = (f - aa) / (bb - aa) if aa != bb else 0.0
+            names = set(actor_keys[aa]) | set(actor_keys[bb])
+            self.stage.actor_pose = {}
+            for name in names:
+                va, vb = actor_keys[aa].get(name, [0, 0, 0]), actor_keys[bb].get(name, [0, 0, 0])
+                self.stage.actor_pose[name] = [va[i] + ((((vb[i] - va[i] + 180) % 360 - 180) if i == 2 else vb[i] - va[i]) * blend) for i in range(3)]
         self.stage.update()
         self.sync_rig_controls()
         self.status.setText(f"Frame {f} / {self.frame_count}  ·  {len(frames)} keyframes")
@@ -775,9 +840,22 @@ class Editor(QMainWindow):
                     "objects": objects,
                     "background": self.scene_backgrounds.get(scene_id, "#263448"),
                     "background_image": package_asset(self.scene_background_images.get(scene_id, "")),
+                    "actor_keys": self.scene_actor_poses.get(scene_id, {}),
                 }
+            character_asset = ""
+            if self.rigged_character_path:
+                source_character = Path(self.rigged_character_path).resolve()
+                if not source_character.is_file():
+                    raise FileNotFoundError("Missing rigged character file: " + str(source_character))
+                character_dir = asset_dir / "character"
+                character_dir.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source_character, character_dir / source_character.name)
+                texture_source = source_character.parent / "textures"
+                if texture_source.is_dir():
+                    shutil.copytree(texture_source, character_dir / "textures", dirs_exist_ok=True)
+                character_asset = (Path(asset_dir.name) / "character" / source_character.name).as_posix()
             data = {
-                "format": "what-if-studio", "version": 3, "fps": self.fps,
+                "format": "what-if-studio", "version": 4, "character_asset": character_asset, "fps": self.fps,
                 "frame_count": self.frame_count, "active_scene": self.active_scene,
                 "pose": self.stage.pose, "scenes": packed_scenes,
             }
@@ -821,6 +899,18 @@ class Editor(QMainWindow):
             self.scene_select.setCurrentIndex(active)
             self.scene_select.blockSignals(False)
             self.scene_keys = scenes
+            self.scene_actor_poses = {str(scene): {int(frame): values for frame, values in payload.get('actor_keys', {}).items()} for scene, payload in raw_scenes.items() if isinstance(payload, dict) and isinstance(payload.get('actor_keys', {}), dict)}
+            self.rigged_character_path = data.get('character_asset', '')
+            if self.rigged_character_path and not Path(self.rigged_character_path).is_absolute():
+                self.rigged_character_path = str((Path(path).resolve().parent / self.rigged_character_path).resolve())
+            if self.rigged_character_path:
+                from rig2d.character import load_character
+                self.stage.actor = load_character(self.rigged_character_path)
+                self.stage.actor_path = self.rigged_character_path
+                self.rig_joint.blockSignals(True)
+                self.rig_joint.clear()
+                self.rig_joint.addItems(list(self.stage.actor.rig.order))
+                self.rig_joint.blockSignals(False)
             self.scene_poses = {str(scene): payload.get("pose", DEFAULT) for scene, payload in raw_scenes.items() if isinstance(payload, dict)}
             allowed_props = {"sofa", "chair", "table", "bed", "lamp", "plant", "tree", "door", "window", "rectangle", "ellipse", "text"}
             self.scene_objects = {}
@@ -842,9 +932,12 @@ class Editor(QMainWindow):
             self.keys = scenes.get(str(active), {})
             self._refresh_timeline_tracks()
             self.stage.pose = {k: list(v) for k, v in self.scene_poses.get(str(active), pose).items()}
+            self.stage.actor_pose = {}
             self.stage.objects = [dict(obj) for obj in self.scene_objects.get(str(active), data.get("objects", []))]
             self.stage.background = self.scene_backgrounds.get(str(active), '#263448')
             self.stage.background_image = self.scene_background_images.get(str(active), '')
+            active_actor_keys = self.scene_actor_poses.get(str(active), {})
+            self.stage.actor_pose = {k: list(v) for k, v in active_actor_keys.get(0, {}).items()} if active_actor_keys else {}
             if hasattr(self, 'background_choice'):
                 bg_index = self.background_choice.findData(self.stage.background)
                 self.background_choice.setCurrentIndex(max(0, bg_index))
