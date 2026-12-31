@@ -11,6 +11,9 @@ class Part:
     z:int=0
     visible:bool=True
     opacity:float=1.
+    name:str|None=None
+    expression:str|None=None
+    face_feature:str|None=None
     def render(self,pose,size,quality=2,safe=False):
         if not 0<=self.opacity<=1: raise ValueError("opacity outside 0..1")
         if not self.visible:return Image.new("RGBA",size)
