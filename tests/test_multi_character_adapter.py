@@ -23,7 +23,8 @@ class MultiCharacterAdapterTests(unittest.TestCase):
                 "background": "forest", "mood": "tense",
                 "actors": [
                     {"name": "Ari", "action": "run", "expression": "scared",
-                     "start": (0.1, 0.8), "end": (0.4, 0.8), "speech": [[0.5, 1.5, 0.8]],\n                     "dialogue": [{"text": "Run!", "start": 0.5, "end": 1.5}]},
+                     "start": (0.1, 0.8), "end": (0.4, 0.8), "speech": [[0.5, 1.5, 0.8]],
+                     "dialogue": [{"text": "Run!", "start": 0.5, "end": 1.5}]},
                     {"name": "Mira", "action": "idle", "expression": "angry",
                      "start": (0.7, 0.8), "end": (0.7, 0.8), "speech": []},
                     {"name": "Dragon", "action": "attack", "expression": "angry",
@@ -46,7 +47,8 @@ class MultiCharacterAdapterTests(unittest.TestCase):
             self.assertEqual(scene.actors[0].face_events[0].expression, "scared")
             data = json.loads(outputs[0].read_text(encoding="utf-8"))
             self.assertEqual(data["metadata"]["characters"], ["Ari", "Mira", "Dragon"])
-            self.assertEqual(data["metadata"]["dialogue"][0]["character"], "Ari")\n            self.assertEqual(data["metadata"]["dialogue"][0]["lines"][0]["text"], "Run!")
+            self.assertEqual(data["metadata"]["dialogue"][0]["character"], "Ari")
+            self.assertEqual(data["metadata"]["dialogue"][0]["lines"][0]["text"], "Run!")
 
 
 if __name__ == "__main__":
