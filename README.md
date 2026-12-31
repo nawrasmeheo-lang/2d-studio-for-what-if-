@@ -59,3 +59,8 @@ python -m pytest -q
 ```
 
 The full suite and a representative rendered scene must pass visual inspection before calling the application production-ready. Audio generation creates narration files but does not yet automatically align them to dialogue events or mix them into the final episode. Automatic EXE packaging remains paused.
+
+
+## Offline animation and local bone controls
+
+The desktop editor's basic rigging and animation tools run locally and do not call an AI provider: select **Rig** and drag a joint, or use the **LOCAL BONE RIG** controls to choose a joint and edit its X/Y position and rotation. Add keyframes on the timeline, scrub/interpolate the pose, play the scene, and save/open `.whatif` projects while offline. Install the Python dependencies before going offline. AI story planning, image generation, and speech generation still require internet access and valid provider credentials. The current built-in viewport rig is a simple six-part mannequin; textured character assets use the separate `rig2d` character pipeline and are not yet fully editable as layered artwork inside this viewport.
