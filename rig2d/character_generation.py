@@ -1,20 +1,22 @@
-"""AI-first character design contracts for the 2D studio.
-
-This module prepares provider-neutral generation briefs and validates the
-structured design response. It deliberately does not pretend to generate
-images: a provider adapter can consume the request in a later integration.
-"""
+"""AI-first character design contracts for the 2D studio."""
 from __future__ import annotations
 
 import json
 import re
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 
 VIEWS = ("front", "three_quarter", "side", "back")
 EXPRESSIONS = ("neutral", "happy", "sad", "angry", "surprised", "scared")
+REQUIRED_LANDMARKS = (
+    "hip_center", "neck", "head_center",
+    "shoulder_left", "elbow_left", "wrist_left",
+    "shoulder_right", "elbow_right", "wrist_right",
+    "hip_left", "knee_left", "ankle_left",
+    "hip_right", "knee_right", "ankle_right",
+)
 REQUIRED_LAYERS = (
     "head", "torso", "upper_arm_left", "forearm_left", "hand_left",
     "upper_arm_right", "forearm_right", "hand_right", "thigh_left",
@@ -25,7 +27,6 @@ REQUIRED_LAYERS = (
 @dataclass(frozen=True)
 class CharacterBrief:
     """User-authored identity constraints for one AI-generated character."""
-
     name: str
     description: str
     visual_style: str = "polished 2D animation, clean readable silhouettes"
@@ -95,6 +96,13 @@ the design permits. Parts must have clean edges, sensible overlap at joints,
 and hidden overlap pixels under joints to prevent gaps during rotation.
 Do not bake shadows, background, or a floor into character layers.
 
+OUTPUT D — JOINT LANDMARK DATA:
+Return a machine-readable "landmarks" object in character_manifest.json.
+Coordinates are pixel [x, y] positions on the shared front-view canvas.
+Include exactly these anatomical pivots: {", ".join(REQUIRED_LANDMARKS)}.
+Place each point at the actual joint center, not at the middle of a limb.
+These coordinates will become the rotation pivots of the 2D skeleton.
+
 IMPORTANT:
 A flattened model sheet is reference material, not a rig-ready character.
 Do not claim layers are separated unless each part is delivered as its own
@@ -120,6 +128,7 @@ def build_generation_request(brief: CharacterBrief, character_id: str) -> dict[s
         "canvas": {"width": brief.canvas[0], "height": brief.canvas[1], "format": "png", "color": "RGBA"},
         "required_views": list(VIEWS),
         "required_expressions": list(EXPRESSIONS),
+        "required_landmarks": list(REQUIRED_LANDMARKS),
         "required_layers": list(REQUIRED_LAYERS),
         "prompt": build_character_prompt(brief),
         "deliverables": {
@@ -131,6 +140,7 @@ def build_generation_request(brief: CharacterBrief, character_id: str) -> dict[s
         "notes": [
             "Reference images do not replace separate transparent layer files.",
             "All views must depict the same character identity.",
+            "Joint landmarks must be measured on the shared front-view canvas.",
             "Keep the original generated references for visual quality review.",
         ],
     }
