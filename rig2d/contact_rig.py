@@ -1,7 +1,7 @@
 """World-space stance locking and two-link leg IK for textured rigs."""
 from dataclasses import dataclass
 from math import atan2,hypot,sin,pi,isclose
-from .core import Transform,apply,inverse,mul
+from .core import Transform,apply,inverse
 from .ik import solve
 from .secondary import FootLock,lock_foot
 
@@ -34,14 +34,16 @@ class ContactRig:
             lock,target=lock_foot(state.get(i,FootLock()),ankle,confidence.get(b.side,0.))
             next_state[i]=lock
             if not lock.planted:continue
-            inv=inverse(parent);a=apply(inv,root);z=apply(inv,target)
+            inv_parent=inverse(parent);a=apply(inv_parent,root);z=apply(inv_parent,target)
             old=out[b.upper];low=out[b.lower]
             if not isclose(abs(old.sx),abs(old.sy),abs_tol=1e-8) or not isclose(abs(low.sx),abs(low.sy),abs_tol=1e-8):raise ValueError("leg IK requires uniform local scale")
             knee,end=solve(a,z,hypot(lower.x,lower.y)*abs(old.sx),hypot(foot.x,foot.y)*abs(old.sx*low.sx),b.bend)
             angle=atan2(knee[1]-a[1],knee[0]-a[0])-atan2(lower.y*old.sy,lower.x*old.sx)
-            out[b.upper]=Transform(old.x,old.y,angle,old.sx,old.sy)
-            upper_world=mul(parent,out[b.upper].matrix())
-            local_end=apply(inverse(upper_world),end)
+            upper_local=Transform(old.x,old.y,angle,old.sx,old.sy)
+            out[b.upper]=upper_local
+            # end is in the parent's local coordinates; transform it by the
+            # inverse upper-local matrix, not the world matrix.
+            local_end=apply(inverse(upper_local.matrix()),end)
             angle=atan2(local_end[1]-lower.y,local_end[0]-lower.x)-atan2(foot.y*low.sy,foot.x*low.sx)
             out[b.lower]=Transform(lower.x,lower.y,angle,low.sx,low.sy)
         return out,next_state
@@ -52,10 +54,5 @@ def gait_contacts(t,events):
         if e.name=="walk":walk=max(walk,e.weight(t))
         elif e.name=="run":run=max(run,e.weight(t))
         elif e.name=="jump":jump=max(jump,e.weight(t))
-    active=max(walk,run)
-    phase=2*pi*t*(1.5+1.2*run)
-    result={}
-    for side in (-1,1):
-        stance=max(0.,min(1.,.5-side*sin(phase)*1.5))
-        result[side]=active*stance*(1-jump)
-    return result
+    active=max(walk,run);phase=2*pi*t*(1.5+1.2*run)
+    return {side:active*max(0.,min(1.,.5-side*sin(phase)*1.5))*(1-jump) for side in (-1,1)}
