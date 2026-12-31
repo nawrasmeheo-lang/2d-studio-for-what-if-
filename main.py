@@ -53,6 +53,9 @@ class Editor(QMainWindow):
         self.setWindowTitle("What If Studio — 2D Animation")
         self.resize(1440, 940)
         self.keys = {}
+        self.scene_keys = {}
+        self.frame_count = 240
+        self.fps = 24
         self.setStyleSheet("""
             QMainWindow, QWidget { background:#0b111b; color:#e7edf7; font-size:13px; }
             QGroupBox { border:1px solid #29384b; border-radius:12px; margin-top:12px; padding:12px; font-weight:600; background:#111b29; }
@@ -171,8 +174,11 @@ class Editor(QMainWindow):
             "Canvas: 1920 × 1080\\nFrame rate: 24 FPS\\nAI providers: OpenAI / Gemini\\nAPI keys are read from environment variables.")
 
     def change_scene(self, index):
-        self.statusBar().showMessage(f"Scene {index + 1} selected", 2500)
+        self.scene_keys[str(self.scene_select.currentIndex())] = self.keys
+        self.keys = self.scene_keys.get(str(index), {})
         self.slider.setValue(0)
+        self.seek(0)
+        self.statusBar().showMessage(f"Scene {index + 1} selected", 2500)
 
     def add_track_row(self, name, color):
         row = QHBoxLayout()
@@ -325,9 +331,11 @@ class Editor(QMainWindow):
         self.run_ai(work)
 
     def key(self):
-        self.keys[self.slider.value()] = {k: v[:] for k, v in self.stage.pose.items()}
-        self.status.setText(f"Frame {self.slider.value()} / 240  ·  {len(self.keys)} keyframes")
-        self.statusBar().showMessage(f"Keyframe added at frame {self.slider.value()}", 2500)
+        frame = self.slider.value()
+        self.keys[frame] = {k: list(v) for k, v in self.stage.pose.items()}
+        self.scene_keys[str(self.scene_select.currentIndex())] = self.keys
+        self.status.setText(f"Frame {frame} / {self.frame_count}  ·  {len(self.keys)} keyframes")
+        self.statusBar().showMessage(f"Keyframe added at frame {frame}", 2500)
     def seek(self,f):
         frames=sorted(self.keys)
         if frames:
