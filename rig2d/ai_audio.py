@@ -14,7 +14,7 @@ from .ai_text import AIProviderError
 
 def generate_speech(text: str, output: str | Path, *, provider: str | None = None,
                     voice: str | None = None, model: str | None = None,
-                    timeout: float = 120.0) -> Path:
+                    timeout: float = 120.0, instructions: str | None = None) -> Path:
     if not isinstance(text, str) or not text.strip():
         raise ValueError("speech text must not be empty")
     selected = (provider or os.getenv("AI_PROVIDER", "openai")).lower()
@@ -25,6 +25,8 @@ def generate_speech(text: str, output: str | Path, *, provider: str | None = Non
         payload = {"model": model or os.getenv("OPENAI_TTS_MODEL", "gpt-4o-mini-tts"),
                    "voice": voice or os.getenv("OPENAI_TTS_VOICE", "alloy"),
                    "input": text, "response_format": "mp3"}
+        if instructions:
+            payload["instructions"] = instructions
         url = "https://api.openai.com/v1/audio/speech"
         headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
     elif selected == "gemini":
