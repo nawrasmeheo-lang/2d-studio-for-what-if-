@@ -17,7 +17,8 @@ def _concat_quote(path: Path) -> str:
 
 
 def produce_story(story_path, environment, character, output, fps=24,
-                  viewport=(1280, 720), quality=2, seconds_per_scene=4.0):
+                  viewport=(1280, 720), quality=2, seconds_per_scene=4.0,
+                  ai_provider=None):
     story_path = Path(story_path).resolve()
     output = Path(output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -27,6 +28,7 @@ def produce_story(story_path, environment, character, output, fps=24,
         {"default": env_path},
         character,
         seconds_per_scene=seconds_per_scene,
+        ai_provider=ai_provider,
     )
     shot_paths = []
     for index, manifest in enumerate(manifests, start=1):
@@ -68,10 +70,11 @@ def main():
     parser.add_argument("--height", type=int, default=720)
     parser.add_argument("--quality", type=int, default=2)
     parser.add_argument("--seconds-per-scene", type=float, default=4.0)
+    parser.add_argument("--ai-provider", choices=("openai", "gemini"), help="Use AI story direction")
     args = parser.parse_args()
     result = produce_story(args.story, args.environment, args.character,
                            args.output, args.fps, (args.width, args.height),
-                           args.quality, args.seconds_per_scene)
+                           args.quality, args.seconds_per_scene, args.ai_provider)
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
