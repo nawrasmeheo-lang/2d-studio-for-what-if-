@@ -46,6 +46,11 @@ python plan_story.py story.txt --environment assets/forest/environment.json --ch
 
 This writes one version-1 scene manifest per sentence beside the selected environment manifest. To render the shots and assemble one MP4 episode automatically, use `produce_story.py` with the same arguments and `--output output/episode.mp4`. See [story-to-scene adapter](docs/story_to_scene.md) for limitations and details.
 
+
+## Configure AI providers (OpenAI + Gemini)
+
+The optional text provider client supports both OpenAI and Google Gemini. Set `OPENAI_API_KEY` and/or `GEMINI_API_KEY` in your local environment, then call `rig2d.ai_text.generate_text(..., provider="openai")` or `provider="gemini"`. See [provider setup](docs/ai_providers.md) and `.env.example`. Never commit real API keys. The current story pipeline still uses its offline director until this client is explicitly wired into the planning command.
+
 ## Produce a scene manifest
 
 Install FFmpeg and provide a version-1 scene JSON, environment manifest/assets and character manifests:
