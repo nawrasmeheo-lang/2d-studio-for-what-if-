@@ -193,6 +193,8 @@ class Editor(QMainWindow):
         self.scene_background_images = {}
         self.scene_actor_poses = {}
         self.rigged_character_path = ''
+        from rig2d.specialized_renderer import SpecializedRenderEngine
+        self.render_engine = SpecializedRenderEngine()
         self.active_scene = 0
         self.frame_count = 240
         self.fps = 24
@@ -626,6 +628,16 @@ class Editor(QMainWindow):
         self.stage.update()
 
     def build_ai_panel(self, parent):
+        render_group = QGroupBox("Pro Render — Direct2D / Direct3D 11")
+        render_layout = QVBoxLayout(render_group)
+        self.render_backend_status = QLabel()
+        self.refresh_render_backend_status()
+        render_layout.addWidget(self.render_backend_status)
+        render_test_btn = QPushButton("Test specialized renderer")
+        render_test_btn.clicked.connect(self.test_specialized_renderer)
+        render_layout.addWidget(render_test_btn)
+        parent.addWidget(render_group)
+
         group=QGroupBox("AI Studio — OpenAI / Gemini"); form=QFormLayout(group)
         self.provider=QComboBox(); self.provider.addItems(["openai","gemini"]); self.provider.setCurrentText(os.getenv("AI_PROVIDER","openai"))
         form.addRow("AI provider",self.provider)
@@ -657,6 +669,37 @@ class Editor(QMainWindow):
         renderbtn=QPushButton("AI: Render complete episode"); renderbtn.clicked.connect(self.ai_render_episode); form.addRow(renderbtn)
         self.ai_status=QLabel("Keys: OPENAI_API_KEY and GEMINI_API_KEY are read from environment variables.")
         form.addRow(self.ai_status); parent.addWidget(group)
+    def refresh_render_backend_status(self):
+        backend = self.render_engine.report()["backend"]
+        native = "Native Direct2D/D3D11 available" if backend.get("hardware_available") else "CPU fallback active"
+        detail = backend.get("detail", "")
+        self.render_backend_status.setText(
+            f"{native} · Scene playback/export: {backend.get('scene_frame_path', 'python-cpu')}\\n{detail}"
+        )
+
+    def test_specialized_renderer(self):
+        try:
+            frame = self.render_engine.render_primitives(
+                (640, 360),
+                [
+                    {"type": "rect", "x": 48, "y": 48, "width": 220, "height": 120, "color": (45, 105, 165, 255)},
+                    {"type": "ellipse", "x": 330, "y": 55, "width": 150, "height": 150, "color": (235, 155, 75, 230)},
+                    {"type": "line", "x": 48, "y": 250, "width": 430, "height": 5, "color": (235, 240, 250, 255)},
+                ],
+            )
+            raw = frame.tobytes("raw", "RGBA")
+            image = QImage(raw, frame.width, frame.height, frame.width * 4, QImage.Format.Format_RGBA8888).copy()
+            dialog = QMessageBox(self)
+            dialog.setWindowTitle("Pro Render preview")
+            dialog.setText("Renderer test completed. The image below was rendered through the Pro Render API.")
+            dialog.setIconPixmap(QPixmap.fromImage(image))
+            dialog.setStandardButtons(QMessageBox.StandardButton.Ok)
+            dialog.exec()
+        except Exception as exc:
+            QMessageBox.critical(self, "Pro Render failed", str(exc))
+        finally:
+            self.refresh_render_backend_status()
+
     def selected_provider(self): return self.provider.currentText()
     def pick_file(self, field, pattern):
         path,_=QFileDialog.getOpenFileName(self,"Select file","",pattern)
