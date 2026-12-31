@@ -1,6 +1,42 @@
-# AI character package import and automatic rigging
+# AI character generation and automatic rigging
 
-## Import contract
+## 1. Create a generation request
+
+Create a brief JSON file (the name and description are required):
+
+```json
+{
+  "name": "Nour",
+  "description": "A young desert cartographer with a crescent birthmark below the left eye.",
+  "visual_style": "cinematic hand-painted 2D animation",
+  "age_range": "young adult",
+  "body_type": "slim, athletic",
+  "costume": "indigo travel coat, sand scarf, copper compass",
+  "palette": ["indigo", "sand", "copper"],
+  "distinguishing_features": ["crescent birthmark below left eye", "short curly hair"],
+  "avoid": ["photorealism", "extra fingers", "text or watermark"],
+  "canvas": [2048, 2048]
+}
+```
+
+Generate the provider-neutral prompt and machine-readable request:
+
+```bash
+python make_character_request.py nour_brief.json nour_main generated/nour
+```
+
+The request keeps a stable character ID and asks the image provider for a
+consistent four-view model sheet, expression sheet, separate transparent body
+layers, facial overlays, and joint landmark coordinates. The prompt explicitly
+states that a flattened sheet is not a rig-ready asset.
+
+**Provider boundary:** this step creates the generation contract and prompt.
+It does not call an image provider by itself. A provider adapter must still
+submit the prompt, retrieve the individual PNG layers, and write the agreed
+`character_manifest.json`. This is intentionally provider-neutral so the
+project is not tied to an asset library or one vendor's API.
+
+## 2. Package manifest
 
 Place `character_manifest.json` in the generated package directory. It must
 contain `schema_version: 1`, a `character_id`, an `identity_lock`, and a
@@ -10,10 +46,14 @@ required body layers. Every layer must be a separate transparent PNG on the
 same registered canvas. The four reference-view files must also exist.
 
 Optional `layer:eyes`, `layer:eyebrows`, `layer:mouth`, and
-`layer:hair_front` files are imported as overlays attached to the head bone.
-They are separate parts; expression switching is a later animation feature.
+`layer:hair_front` files are imported as head-bound overlays. For automatic
+facial expression switching, provide expression-specific transparent layers:
+`eyes_neutral`, `eyebrows_neutral`, `mouth_neutral`, and the equivalent
+three layers for happy, sad, angry, surprised and scared. Each must be
+registered to the same canvas. The importer tags these layers with their
+expression and facial feature, and the renderer selects the correct overlay.
 
-## Skeleton and depth
+## 3. Skeleton, depth and quality report
 
 The importer creates a 15-bone hierarchy using the 14 supplied anatomical
 landmarks plus a root. Each PNG layer is bound to the corresponding anatomical
@@ -21,8 +61,6 @@ bone pivot. Default depth ordering places legs and the far-side arm behind the
 torso, then the head, near-side arm and facial overlays. If the generated
 character uses a different overlap arrangement, add a `z_order` object to
 the manifest mapping layer names to integer depths.
-
-## Automatic rig quality report
 
 Every imported character JSON includes `quality_report`:
 - segment lengths identify collapsed or implausibly short limbs;
@@ -36,7 +74,7 @@ the hidden overlap is anatomically correct; inspect an actual rendered motion
 preview before production. If a character is non-human, edit the landmarks or
 use custom depth ordering rather than forcing a standard humanoid template.
 
-## Import
+## 4. Import and animate
 
 ```bash
 python import_character.py generated/nour characters/nour/character.json --step 6
@@ -53,6 +91,12 @@ The importer verifies safe relative paths, matching layer dimensions, image
 integrity, non-empty alpha, bone names and pivots, copies textures beside the
 rig file, and writes the existing version-1 character format. Load it with
 `rig2d.character.load_character`.
+
+Expression layers can be rendered directly with
+`character.render(pose, size, expression="happy")`. For a timed sequence,
+pass `ExpressionEvent(start, end, expression)` items to
+`character.render_motion(..., face_events=events)`. Overlapping cues resolve
+deterministically by priority, then latest start time.
 
 The proportion template is only a fallback. Production-quality movement
 depends on correctly generated separate layers, hidden joint overlap, accurate
