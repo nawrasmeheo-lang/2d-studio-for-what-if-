@@ -77,7 +77,8 @@ class SceneProductionTests(unittest.TestCase):
             session, camera = build_scene_session(scene, EnvironmentRenderer(d),
                                                   players, (320, 180))
             frame = session.frame(0, camera(0), (320, 180), quality=1)
-        for name, (x, y) in anchors.items():
+        actor_positions = {"red": anchors["left"], "green": anchors["center"], "blue": anchors["right"]}
+        for name, (x, y) in actor_positions.items():
             color = colors[name]
             self.assertEqual(players[name].requested_size, (100, 80))
             region = frame.crop((x - 5, y - 5, x + 6, y + 6))
