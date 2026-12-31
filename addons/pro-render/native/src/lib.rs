@@ -9,11 +9,12 @@ use pyo3::prelude::*;
 #[cfg(windows)]
 mod windows_renderer {
     use std::collections::HashMap;
+    use std::mem::ManuallyDrop;
     use windows::core::Interface;
-    use windows::Foundation::Numerics::Vector2;
     use windows::Win32::Foundation::{HMODULE, RPC_E_CHANGED_MODE};
     use windows::Win32::Graphics::Direct2D::Common::{
-        D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT, D2D_RECT_F,
+        D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT, D2D_POINT_2F,
+        D2D_RECT_F,
     };
     use windows::Win32::Graphics::Direct2D::{
         D2D1CreateFactory, ID2D1DeviceContext, ID2D1Factory1, D2D1_BITMAP_OPTIONS_TARGET,
@@ -119,7 +120,7 @@ mod windows_renderer {
             dpiX: 96.0,
             dpiY: 96.0,
             bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET,
-            colorContext: None,
+            colorContext: ManuallyDrop::new(None),
         };
         let target =
             unsafe { context.CreateBitmapFromWicBitmap(&bitmap, Some(&bitmap_properties))? };
@@ -156,25 +157,25 @@ mod windows_renderer {
                         right: x + w,
                         bottom: y + h,
                     };
-                    unsafe { context.FillRectangle(&rect, &brush) };
+                    unsafe { context.FillRectangle(&rect, brush) };
                 }
                 1 => {
                     let ellipse = D2D1_ELLIPSE {
-                        point: Vector2 {
+                        point: D2D_POINT_2F {
                             x: x + w * 0.5,
                             y: y + h * 0.5,
                         },
                         radiusX: w * 0.5,
                         radiusY: h * 0.5,
                     };
-                    unsafe { context.FillEllipse(&ellipse, &brush) };
+                    unsafe { context.FillEllipse(&ellipse, brush) };
                 }
                 2 => {
                     unsafe {
                         context.DrawLine(
-                            D2D1_POINT_2F { x, y },
-                            D2D1_POINT_2F { x: x + w, y: y + h },
-                            &brush,
+                            D2D_POINT_2F { x, y },
+                            D2D_POINT_2F { x: x + w, y },
+                            brush,
                             h.max(1.0),
                             None,
                         )
