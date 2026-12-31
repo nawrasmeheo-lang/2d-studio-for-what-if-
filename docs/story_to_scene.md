@@ -26,6 +26,8 @@ For individual shots, use the lower-level scene producer:
 - This is a deterministic offline director, not a generative language model. It uses
   keyword cues from the existing Arabic/English director.
 - Walk, run, jump and idle are connected to the procedural motion controller.
+- Detected emotions are emitted as `face_events` and played by the scene
+  renderer when the imported character package contains the matching face layers.
 - Attack, hurt and sit are retained as requested-action metadata but currently fall
   back to idle until dedicated pose/action systems are integrated.
 - The adapter creates one scene manifest per sentence. Automatic shot concatenation,
