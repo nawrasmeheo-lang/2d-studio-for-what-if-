@@ -122,9 +122,12 @@ class Editor(QMainWindow):
             from rig2d.ai_audio import generate_speech
             text=self.voice_text.text().strip()
             if not text: raise ValueError("Enter narration text")
-            path,_=QFileDialog.getSaveFileName(self,"Save generated audio","output/narration.mp3","Audio (*.mp3)")
+            extension="mp3" if self.selected_provider()=="openai" else "wav"
+            path,_=QFileDialog.getSaveFileName(self,"Save generated audio",f"output/narration.{extension}",f"Audio (*.{extension})")
             if not path: return "Audio generation cancelled"
-            return generate_speech(text,path,provider=self.selected_provider())
+            result=generate_speech(text,path,provider=self.selected_provider())
+            self.narration.setText(str(result))
+            return result
         self.run_ai(work)
     def key(self):
         self.keys[self.slider.value()]={k:v[:] for k,v in self.stage.pose.items()}; self.status.setText("Keyframe "+str(self.slider.value()))
