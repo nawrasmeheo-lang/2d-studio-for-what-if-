@@ -47,6 +47,7 @@ class SpecializedRenderEngine:
         self._frames = 0
         self._failures = 0
         self._exports = 0
+        self._primitive_frames = 0
 
     def _validate_viewport(self, viewport):
         if (not isinstance(viewport, (tuple, list)) or len(viewport) != 2
@@ -138,6 +139,25 @@ class SpecializedRenderEngine:
             result["frames"] = count
             return result
 
+    def render_primitives(self, viewport, commands):
+        """Render vector primitives through native Direct2D or Pillow fallback."""
+        from .pro_render_backend import render_primitives
+        size = self._validate_viewport(viewport)
+        started = perf_counter()
+        try:
+            frame = render_primitives(size[0], size[1], commands)
+            with self._lock:
+                self._primitive_frames += 1
+            return frame
+        except Exception:
+            with self._lock:
+                self._failures += 1
+            raise
+        finally:
+            elapsed = max(0.0, perf_counter() - started)
+            with self._lock:
+                self._samples.append(elapsed)
+
     @staticmethod
     def _backend_status():
         from .pro_render_backend import backend_status
@@ -153,6 +173,7 @@ class SpecializedRenderEngine:
                 "api_version": self.API_VERSION,
                 "backend": self._backend_status(),
                 "frames_rendered": self._frames,
+                "primitive_frames_rendered": self._primitive_frames,
                 "exports_completed": self._exports,
                 "failures": self._failures,
                 "sample_count": len(samples),
