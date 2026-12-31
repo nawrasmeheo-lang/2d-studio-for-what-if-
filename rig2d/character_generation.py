@@ -22,6 +22,7 @@ REQUIRED_LAYERS = (
     "upper_arm_right", "forearm_right", "hand_right", "thigh_left",
     "shin_left", "foot_left", "thigh_right", "shin_right", "foot_right",
 )
+OPTIONAL_LAYERS = ("eyes", "eyebrows", "mouth", "hair_front")
 
 
 @dataclass(frozen=True)
@@ -91,10 +92,10 @@ OUTPUT C — ANIMATION SOURCE PARTS:
 Create separate RGBA transparent PNG layers, all registered to the same
 canvas of {brief.canvas[0]}x{brief.canvas[1]} pixels and the same character
 coordinate system. Required parts: {", ".join(REQUIRED_LAYERS)}.
-Also provide separate eyes, eyebrows, mouth, and hair-front layers when
-the design permits. Parts must have clean edges, sensible overlap at joints,
-and hidden overlap pixels under joints to prevent gaps during rotation.
-Do not bake shadows, background, or a floor into character layers.
+When possible, also deliver separate optional face layers: {", ".join(OPTIONAL_LAYERS)}.
+Parts must have clean edges, sensible overlap at joints, and hidden overlap
+pixels under joints to prevent gaps during rotation. Do not bake shadows,
+background, or a floor into character layers.
 
 OUTPUT D — JOINT LANDMARK DATA:
 Return a machine-readable "landmarks" object in character_manifest.json.
@@ -130,17 +131,20 @@ def build_generation_request(brief: CharacterBrief, character_id: str) -> dict[s
         "required_expressions": list(EXPRESSIONS),
         "required_landmarks": list(REQUIRED_LANDMARKS),
         "required_layers": list(REQUIRED_LAYERS),
+        "optional_layers": list(OPTIONAL_LAYERS),
         "prompt": build_character_prompt(brief),
         "deliverables": {
             "model_sheet": "references/model_sheet.png",
             "expression_sheet": "references/expressions.png",
             "views": {view: f"references/views/{view}.png" for view in VIEWS},
             "layers": {name: f"layers/{name}.png" for name in REQUIRED_LAYERS},
+            "optional_layers": {name: f"layers/{name}.png" for name in OPTIONAL_LAYERS},
         },
         "notes": [
             "Reference images do not replace separate transparent layer files.",
             "All views must depict the same character identity.",
             "Joint landmarks must be measured on the shared front-view canvas.",
+            "Optional face layers are separate transparent overlays bound to the head.",
             "Keep the original generated references for visual quality review.",
         ],
     }
@@ -171,6 +175,13 @@ def validate_generation_manifest(data: dict[str, Any]) -> list[str]:
         path = Path(value)
         if path.is_absolute() or ".." in path.parts:
             errors.append(f"unsafe relative path for {key}")
+    for name in OPTIONAL_LAYERS:
+        key = f"layer:{name}"
+        value = files.get(key)
+        if value is not None:
+            path = Path(value) if isinstance(value, str) else None
+            if path is None or path.is_absolute() or ".." in path.parts:
+                errors.append(f"unsafe optional layer path for {key}")
     return errors
 
 
