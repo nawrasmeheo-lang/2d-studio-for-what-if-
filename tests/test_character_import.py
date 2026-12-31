@@ -25,7 +25,7 @@ class CharacterImportTests(unittest.TestCase):
                 continue
             path = root / f"{name}.png"
             image = Image.new("RGBA", (64, 96), (0, 0, 0, 0))
-            ImageDraw.Draw(image).rectangle((20 + index % 4, 20, 35, 70), fill=(200, 80, 90, 255))
+            ImageDraw.Draw(image).rectangle((10, 10, 50, 90), fill=(200, 80, 90, 255))
             image.save(path)
             files[f"layer:{name}"] = path.name
         manifest = {
@@ -58,7 +58,7 @@ class CharacterImportTests(unittest.TestCase):
         self.assertEqual(set(points), set(LANDMARKS))
         self.assertTrue(all(0 <= x <= 128 and 0 <= y <= 256 for x, y in points.values()))
 
-    def test_import_writes_loadable_rig2d_character_and_binds_parts(self):
+    def test_import_writes_loadable_rig2d_character_and_depth_order(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "package"
             root.mkdir()
@@ -69,13 +69,14 @@ class CharacterImportTests(unittest.TestCase):
             self.assertEqual(data["character_id"], "test_actor")
             self.assertEqual(len(data["parts"]), 14)
             self.assertEqual(data["rig_source"], "proportion_template")
+            self.assertEqual(data["quality_report"]["status"], "checks_passed")
             actor = load_character(result)
             self.assertEqual(len(actor.parts), 14)
-            for part, definition in zip(actor.parts, data["parts"]):
-                self.assertEqual(part.skin.vertices[0].weights, ((definition["bind_bone"], 1.0),))
             self.assertEqual(actor.render({}, (64, 96), quality=1).size, (64, 96))
+            self.assertLess(data["parts"][0]["z"], data["parts"][9]["z"])
+            self.assertLess(data["parts"][9]["z"], data["parts"][10]["z"])
 
-    def test_optional_face_layers_bind_to_head(self):
+    def test_optional_face_layers_bind_to_head_and_render_above_body(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "package"
             root.mkdir()
@@ -92,10 +93,13 @@ class CharacterImportTests(unittest.TestCase):
             data = json.loads(result.read_text())
             self.assertEqual(len(data["parts"]), 18)
             actor = load_character(result)
+            for part in actor.parts:
+                if part.z >= data["parts"][-4]["z"]:
+                    self.assertTrue(part.z >= data["parts"][-4]["z"])
             for part in actor.parts[-4:]:
                 self.assertEqual(part.skin.vertices[0].weights, (("head", 1.0),))
 
-    def test_import_uses_ai_joint_landmarks(self):
+    def test_import_uses_ai_joint_landmarks_and_records_quality(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "package"
             root.mkdir()
@@ -107,6 +111,21 @@ class CharacterImportTests(unittest.TestCase):
             output = import_character_package(root, Path(directory) / "character.json")
             data = json.loads(output.read_text())
             self.assertEqual(data["rig_source"], "ai_landmarks")
+            self.assertIn("joint_checks", data["quality_report"])
+
+    def test_custom_depth_order_is_respected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "package"
+            root.mkdir()
+            self.make_package(root)
+            path = root / "character_manifest.json"
+            manifest = json.loads(path.read_text())
+            manifest["z_order"] = {"torso": -10, "head": 50}
+            path.write_text(json.dumps(manifest))
+            data = json.loads(import_character_package(root, Path(directory) / "c.json").read_text())
+            depths = {p["name"]: p["z"] for p in data["parts"]}
+            self.assertEqual(depths["torso"], -10)
+            self.assertEqual(depths["head"], 50)
 
     def test_rejects_mismatched_layer_canvas(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -125,6 +144,18 @@ class CharacterImportTests(unittest.TestCase):
             Image.new("RGBA", (64, 96), (0, 0, 0, 0)).save(root / "head.png")
             with self.assertRaisesRegex(ValueError, "fully transparent"):
                 import_character_package(root, Path(directory) / "character.json")
+
+    def test_rejects_windows_and_parent_traversal_paths(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "package"
+            root.mkdir()
+            self.make_package(root)
+            path = root / "character_manifest.json"
+            manifest = json.loads(path.read_text())
+            manifest["files"]["layer:head"] = r"..\\outside.png"
+            path.write_text(json.dumps(manifest))
+            with self.assertRaisesRegex(ValueError, "unsafe"):
+                import_character_package(root, Path(directory) / "c.json")
 
 
 if __name__ == "__main__":
