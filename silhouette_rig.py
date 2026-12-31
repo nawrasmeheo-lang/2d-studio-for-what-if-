@@ -31,6 +31,32 @@ def _hand(d,p,angle,size,gesture):
             _stroke(d,[at(size*.4,off),at(size*(1.12-abs(k-1.5)*.12),off*1.35)],INK,size*.18)
         _stroke(d,[at(size*.4,-size*.12),at(size*.75,-size*.65)],INK,size*.25)
 
+def _draw_viseme_mouth(draw, center, frame, scale):
+    """Render a distinct procedural mouth profile selected from 43 visemes."""
+    from rig2d.viseme_alignment import VISEME_SHAPES
+    shape=frame.get("mouth_shape","SIL")
+    opening,width,roundness,teeth,tongue=VISEME_SHAPES.get(shape,VISEME_SHAPES["SIL"])
+    fallback=max(0.,min(1.,float(frame.get("mouth",0))))
+    opening=max(opening, fallback*.72)
+    x,y=center
+    half_w=(1.8+width*3.4)*scale
+    half_h=(.35+opening*3.4)*scale
+    box=(round(x-half_w),round(y-half_h),round(x+half_w),round(y+half_h))
+    draw.ellipse(box,fill=(91,30,43,255))
+    if opening>.10 and teeth>.28:
+        tooth_h=max(.6,half_h*min(.72,teeth*.58))
+        draw.rounded_rectangle((round(x-half_w*.72),round(y-half_h*.85),
+                                round(x+half_w*.72),round(y-half_h*.85+tooth_h)),
+                               radius=max(1,round(scale*.5)),fill=(246,235,218,255))
+    if opening>.16 and tongue>.06:
+        tw=half_w*min(.75,.35+tongue*.45)
+        th=max(.6,half_h*tongue*.55)
+        draw.ellipse((round(x-tw),round(y+half_h-th*1.3),
+                      round(x+tw),round(y+half_h+th*.7)),fill=(190,83,103,255))
+    if roundness<.25 and opening>.08:
+        draw.line((round(x-half_w*.8),round(y),round(x+half_w*.8),round(y)),
+                  fill=(35,13,22,255),width=max(1,round(scale*.45)))
+
 def draw_silhouette(image,pts,frame,scale=1,palette=None,style='hoodie',supersample=3):
     """Draw in a bounded RGBA tile, preserving the input image and returning no state."""
     if scale<=0: raise ValueError('scale must be positive')
@@ -78,10 +104,7 @@ def draw_silhouette(image,pts,frame,scale=1,palette=None,style='hoodie',supersam
         ex=x+f*off*u; ey=y-2*u; ew=4*u; eh=3*u*openness
         if blink>.9: _stroke(d,[(ex-ew,ey),(ex+ew,ey)],WHITE,.7*u); continue
         _poly(d,[(ex-ew,ey-eh),(ex+ew,ey-eh+tilt*off*u*.25),(ex+ew*.65,ey+eh),(ex-ew*.55,ey+eh)],WHITE)
-    mouth=max(0,min(1,float(frame.get('mouth',0))))
-    if mouth>.06 or expression in ('angry','surprised'):
-        mw=(2+mouth*3)*u; mh=(.7+mouth*3)*u
-        d.ellipse((round(x-mw),round(y+6*u),round(x+mw),round(y+6*u+mh)),fill=(171,75,79,255))
+    _draw_viseme_mouth(d,(x,y+6*u),frame,u)
     for side in ('l','r'):
         elbow,hand=p['elbow_'+side],p['hand_'+side]; angle=math.atan2(hand[1]-elbow[1],hand[0]-elbow[0]); _hand(d,hand,angle,4*u,frame.get('gesture','open'))
     tile=tile.resize((right-left,bottom-top),Image.Resampling.LANCZOS)
