@@ -27,6 +27,7 @@ class TaskWorker(QObject):
 
 class Stage(QWidget):
     prop_selected = Signal(int)
+    pose_changed = Signal()
     def __init__(self):
         super().__init__()
         self.pose = {k: v[:] for k, v in DEFAULT.items()}
@@ -148,6 +149,7 @@ class Stage(QWidget):
             delta = event.position() - self.origin(self.drag)
             self.pose[self.drag][2] = math.degrees(math.atan2(delta.x(), delta.y()))
             self.update()
+            self.pose_changed.emit()
 
     def mouseReleaseEvent(self, event):
         self.drag = None
@@ -231,6 +233,7 @@ class Editor(QMainWindow):
         workspace = QSplitter(Qt.Orientation.Horizontal)
         workspace.setChildrenCollapsible(False)
         self.stage = Stage()
+        self.stage.pose_changed.connect(self.sync_rig_controls)
         self.stage.setMinimumSize(500, 360)
         workspace.addWidget(self.stage)
         ai_scroll = QScrollArea()
