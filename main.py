@@ -337,12 +337,16 @@ class Editor(QMainWindow):
         self.scene_objects[str(self.active_scene)] = [dict(obj) for obj in self.stage.objects]
         self.scene_backgrounds[str(self.active_scene)] = self.stage.background
         self.scene_background_images[str(self.active_scene)] = self.stage.background_image
+        if self.stage.actor is not None:
+            self.scene_actor_poses.setdefault(str(self.active_scene), {})[self.slider.value()] = {k: list(v) for k, v in self.stage.actor_pose.items()}
         self.active_scene = index
         self.keys = self.scene_keys.get(str(index), {})
         self.stage.pose = {k: list(v) for k, v in self.scene_poses.get(str(index), DEFAULT).items()}
         self.stage.objects = [dict(obj) for obj in self.scene_objects.get(str(index), [])]
         self.stage.background = self.scene_backgrounds.get(str(index), '#263448')
         self.stage.background_image = self.scene_background_images.get(str(index), '')
+        target_actor_keys = self.scene_actor_poses.get(str(index), {})
+        self.stage.actor_pose = {k: list(v) for k, v in target_actor_keys.get(0, {}).items()} if target_actor_keys else {}
         self.stage.selected_prop = -1
         self.sync_prop_controls(-1) if hasattr(self, 'prop_list') else None
         self.stage.update()
@@ -903,6 +907,8 @@ class Editor(QMainWindow):
             self.rigged_character_path = data.get('character_asset', '')
             if self.rigged_character_path and not Path(self.rigged_character_path).is_absolute():
                 self.rigged_character_path = str((Path(path).resolve().parent / self.rigged_character_path).resolve())
+            self.stage.actor = None
+            self.stage.actor_path = ''
             if self.rigged_character_path:
                 from rig2d.character import load_character
                 self.stage.actor = load_character(self.rigged_character_path)
@@ -910,6 +916,12 @@ class Editor(QMainWindow):
                 self.rig_joint.blockSignals(True)
                 self.rig_joint.clear()
                 self.rig_joint.addItems(list(self.stage.actor.rig.order))
+                self.rig_joint.blockSignals(False)
+                self.rig_note.setText('شخصية محمّلة: ' + str(len(self.stage.actor.parts)) + ' طبقة / ' + str(len(self.stage.actor.rig.bones)) + ' عظمة.')
+            else:
+                self.rig_joint.blockSignals(True)
+                self.rig_joint.clear()
+                self.rig_joint.addItems(list(DEFAULT.keys()))
                 self.rig_joint.blockSignals(False)
             self.scene_poses = {str(scene): payload.get("pose", DEFAULT) for scene, payload in raw_scenes.items() if isinstance(payload, dict)}
             allowed_props = {"sofa", "chair", "table", "bed", "lamp", "plant", "tree", "door", "window", "rectangle", "ellipse", "text"}
