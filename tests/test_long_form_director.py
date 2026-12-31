@@ -1,0 +1,44 @@
+import unittest
+from unittest.mock import patch
+from rig2d.ai_story_director import direct_story_with_ai, MAX_SHOTS_PER_REQUEST
+
+
+def shot():
+    return {"background": "forest", "mood": "calm", "actors": [{
+        "action": "walk", "expression": "neutral",
+        "start": [0.2, 0.8], "end": [0.8, 0.8], "speech": []
+    }]}
+
+
+class LongFormDirectorTests(unittest.TestCase):
+    @patch("rig2d.ai_story_director.generate_json")
+    def test_long_story_is_generated_in_bounded_batches(self, generate):
+        generate.side_effect = [
+            {"scenes": [shot() for _ in range(MAX_SHOTS_PER_REQUEST)]},
+            {"scenes": [shot()]},
+        ]
+        scenes = direct_story_with_ai("A long fantasy adventure.", 4,
+                                      provider="openai", target_shots=21)
+        self.assertEqual(len(scenes), 21)
+        self.assertEqual(generate.call_count, 2)
+        self.assertIn("exactly 20", generate.call_args_list[0].args[0].lower())
+        self.assertIn("continuity from previous shots", generate.call_args_list[1].args[0].lower())
+        self.assertIn("exactly 1", generate.call_args_list[1].args[0].lower())
+
+    @patch("rig2d.ai_story_director.generate_json")
+    def test_rejects_batch_with_wrong_number_of_shots(self, generate):
+        generate.return_value = {"scenes": [shot()]}
+        with self.assertRaisesRegex(ValueError, "exactly 2 shots"):
+            direct_story_with_ai("Story", target_shots=2)
+
+    @patch("rig2d.ai_story_director.generate_json")
+    def test_rejects_invalid_speech_timing(self, generate):
+        item = shot()
+        item["actors"][0]["speech"] = [[3, 5, 0.5]]
+        generate.return_value = {"scenes": [item]}
+        with self.assertRaisesRegex(ValueError, "speech timing"):
+            direct_story_with_ai("Story", seconds=4)
+
+
+if __name__ == "__main__":
+    unittest.main()
