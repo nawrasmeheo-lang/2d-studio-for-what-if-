@@ -146,9 +146,12 @@ class Editor(QMainWindow):
         self.status.setObjectName("muted")
         timeline_header.addWidget(self.status)
         timeline_header.addStretch(1)
-        add_track_btn = QPushButton("＋ Add track")
-        add_track_btn.clicked.connect(self.add_timeline_track)
-        timeline_header.addWidget(add_track_btn)
+        add_key_btn = QPushButton("◆ Add keyframe")
+        add_key_btn.clicked.connect(self.key)
+        timeline_header.addWidget(add_key_btn)
+        delete_key_btn = QPushButton("Delete key at frame")
+        delete_key_btn.clicked.connect(self.delete_key)
+        timeline_header.addWidget(delete_key_btn)
         timeline_layout.addLayout(timeline_header)
         track_controls = QHBoxLayout()
         self.track_choice = QComboBox()
@@ -229,6 +232,17 @@ class Editor(QMainWindow):
                 row.addWidget(empty)
             row.addStretch(1)
             self.track_list.addWidget(row_widget)
+    def delete_key(self):
+        frame = self.slider.value()
+        if frame not in self.keys:
+            self.statusBar().showMessage("No keyframe at the current frame", 2500)
+            return
+        del self.keys[frame]
+        self.scene_keys[str(self.active_scene)] = self.keys
+        self._refresh_timeline_tracks()
+        self.seek(frame)
+        self.statusBar().showMessage(f"Keyframe deleted at frame {frame}", 2500)
+
     def build_ai_panel(self, parent):
         group=QGroupBox("AI Studio — OpenAI / Gemini"); form=QFormLayout(group)
         self.provider=QComboBox(); self.provider.addItems(["openai","gemini"]); self.provider.setCurrentText(os.getenv("AI_PROVIDER","openai"))
@@ -368,17 +382,31 @@ class Editor(QMainWindow):
         self.status.setText(f"Frame {frame} / {self.frame_count}  ·  {len(self.keys)} keyframes")
         self.statusBar().showMessage(f"Keyframe added at frame {frame}", 2500)
         self._refresh_timeline_tracks()
-    def seek(self,f):
-        frames=sorted(self.keys)
+    def seek(self, f):
+        frames = sorted(self.keys)
         if frames:
-            a=max((k for k in frames if k<=f),default=frames[0]); b=min((k for k in frames if k>=f),default=frames[-1]); t=(f-a)/(b-a) if a!=b else 0
-            for k in self.stage.pose:
-                va,vb=self.keys[a][k],self.keys[b][k]; self.stage.pose[k]=[va[i]+(vb[i]-va[i])*t for i in range(3)]
-        self.stage.update(); self.status.setText(f"Frame {f} / {self.frame_count}  ·  {len(frames)} keyframes"); self.frame_label.setText(f"{(f // self.fps) // 60:02d}:{(f // self.fps) % 60:02d}:{f % self.fps:02d}")
+            a = max((k for k in frames if k <= f), default=frames[0])
+            b = min((k for k in frames if k >= f), default=frames[-1])
+            t = (f - a) / (b - a) if a != b else 0.0
+            for joint in self.stage.pose:
+                va, vb = self.keys[a][joint], self.keys[b][joint]
+                values = []
+                for axis in range(3):
+                    delta = vb[axis] - va[axis]
+                    if axis == 2:
+                        delta = (delta + 180.0) % 360.0 - 180.0
+                    values.append(va[axis] + delta * t)
+                self.stage.pose[joint] = values
+        self.stage.update()
+        self.status.setText(f"Frame {f} / {self.frame_count}  ·  {len(frames)} keyframes")
+        self.frame_label.setText(f"{(f // self.fps) // 60:02d}:{(f // self.fps) % 60:02d}:{f % self.fps:02d}")
     def play(self):
-        if self.timer.isActive(): self.timer.stop()
-        else: self.timer.start(42)
-    def tick(self): self.slider.setValue((self.slider.value()+1)%241)
+        if self.timer.isActive():
+            self.timer.stop()
+        else:
+            self.timer.start(max(1, round(1000 / self.fps)))
+    def tick(self):
+        self.slider.setValue((self.slider.value() + 1) % (self.frame_count + 1))
     def save(self):
         path, _ = QFileDialog.getSaveFileName(self, "Save project", "", "What If Project (*.whatif)")
         if not path: return
