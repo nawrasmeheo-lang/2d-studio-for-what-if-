@@ -46,7 +46,7 @@ def resolve_character_identity(name: str, entry, asset_root: str | Path) -> dict
     fingerprint = visual_fingerprint(asset)
     if expected is not None and expected != fingerprint:
         raise ValueError("visual identity changed for " + name + "; restore package or deliberately update visual_fingerprint")
-    return {"asset": asset_value, "visual_fingerprint": fingerprint, "voice": {"provider": provider, "voice_id": voice_id, "stability": voice.get("stability"), "similarity": voice.get("similarity")}}
+    return {"asset": asset_value, "visual_fingerprint": fingerprint, "voice": {"provider": provider, "voice_id": voice_id, "stability": voice.get("stability"), "similarity": voice.get("similarity"), "language": voice.get("language"), "style": voice.get("style")}}
 
 def create_identity_lock(name: str, asset: str, asset_root: str | Path, provider=None, voice_id=None) -> dict:
     """Create the initial roster record for reuse across all scenes."""
