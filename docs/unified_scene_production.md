@@ -10,6 +10,22 @@ The current rendering path is deliberately independent of a game engine.
 - `UnifiedSceneSession.frame(time, camera, viewport, plan)` produces one RGBA frame.
 - `produce_scene(...)` streams the complete scene to MP4 through FFmpeg.
 
+Actor manifest entries support both `motion` events (walk/run/jump/idle) and
+`face_events` (neutral/happy/sad/angry/surprised/scared). For example:
+
+```json
+{
+  "id": "hero",
+  "asset": "characters/hero/character.json",
+  "anchor": "ground",
+  "motion": [{"start": 0, "end": 4, "name": "walk", "travel": 120}],
+  "face_events": [{"start": 1.2, "end": 2.8, "expression": "happy", "priority": 1}]
+}
+```
+
+The scene loader validates these cues, and the production player's frame
+renderer selects the matching AI-generated facial overlays at each timestamp.
+
 The production adapter expects `actor_players` to map each scene actor ID to a player exposing `frame(time, size, quality, safe)` and optionally `reset()`.
 
 ## Frame effects
