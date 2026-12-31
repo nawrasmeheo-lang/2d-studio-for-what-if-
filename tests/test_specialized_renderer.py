@@ -55,5 +55,19 @@ class ProRenderTests(unittest.TestCase):
             RenderProfile(max_fps=121)
 
 
+    def test_addon_discovery_publishes_engine_factory(self):
+        from pathlib import Path
+        from rig2d.addon_discovery import install
+        from rig2d.addon_runtime import Runtime
+        root = Path(__file__).resolve().parents[1] / "addons"
+        runtime = Runtime()
+        install(runtime, root)
+        runtime.enable("pro-render")
+        factory = runtime.registry.resolve("render.engine.create").handler
+        engine = factory()
+        self.assertIsInstance(engine, SpecializedRenderEngine)
+        runtime.disable("pro-render")
+
+
 if __name__ == "__main__":
     unittest.main()
