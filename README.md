@@ -179,3 +179,7 @@ python produce_story.py story.txt --environment assets/environment.json \
 TTS requires the relevant provider key in the process environment and FFmpeg
 on PATH. Generated line WAV/MP3 intermediates are stored in the episode's
 `<output-stem>.dialogue/` folder; do not commit generated audio or API keys.
+
+## Pro Render native vector preview
+
+The optional Pro Render addon includes a Rust extension that creates a Direct3D 11 device and a Direct2D device context on the same DXGI device. On Windows it can render rectangles, ellipses and lines to RGBA frames; Pillow remains the automatic CPU fallback. Direct3D 12 is not required. Build and API details are in [the Pro Render guide](addons/pro-render/README.md). In this first preview, the native primitive API is available separately; the existing scene-session and MP4 export path remains Python-based.
