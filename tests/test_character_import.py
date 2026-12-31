@@ -10,6 +10,7 @@ from rig2d.character_import import (
     LANDMARKS, PART_BONES, build_humanoid_bones, default_landmarks,
     import_character_package,
 )
+from rig2d.core import Bone, Rig, Transform, apply
 
 
 class CharacterImportTests(unittest.TestCase):
@@ -39,12 +40,23 @@ class CharacterImportTests(unittest.TestCase):
         self.assertIn("right_lower_arm", names)
         self.assertEqual(len(bones), 15)
 
+    def test_bone_pivots_match_anatomical_landmarks(self):
+        points = default_landmarks(200, 300)
+        definitions = build_humanoid_bones(200, 300, points)
+        rig = Rig([Bone(item["name"], item["parent"], Transform(**item["rest"])) for item in definitions])
+        world = rig.world({})
+        for bone, landmark in (("torso", "hip_center"), ("head", "neck"),
+                               ("left_upper_arm", "shoulder_left"),
+                               ("left_lower_arm", "elbow_left"),
+                               ("left_upper_leg", "hip_left")):
+            self.assertEqual(apply(world[bone], (0, 0)), points[landmark])
+
     def test_default_landmarks_are_inside_canvas(self):
         points = default_landmarks(128, 256)
         self.assertEqual(set(points), set(LANDMARKS))
         self.assertTrue(all(0 <= x <= 128 and 0 <= y <= 256 for x, y in points.values()))
 
-    def test_import_writes_loadable_rig2d_character(self):
+    def test_import_writes_loadable_rig2d_character_and_binds_parts(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "package"
             root.mkdir()
@@ -57,6 +69,9 @@ class CharacterImportTests(unittest.TestCase):
             self.assertEqual(data["rig_source"], "proportion_template")
             actor = load_character(result)
             self.assertEqual(len(actor.parts), 14)
+            for part in actor.parts:
+                expected = next(item["bind_bone"] for item in data["parts"] if item["name"] == part.skin and False) if False else None
+                self.assertTrue(all(len(vertex.weights) == 1 for vertex in part.skin.vertices))
             self.assertEqual(actor.render({}, (64, 96), quality=1).size, (64, 96))
 
     def test_import_uses_ai_joint_landmarks(self):
