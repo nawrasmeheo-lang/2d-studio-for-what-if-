@@ -64,3 +64,13 @@ The full suite and a representative rendered scene must pass visual inspection b
 ## Offline animation and local bone controls
 
 The desktop editor's rigging and animation tools run locally and do not call an AI provider. Use **Load layered character (.json)** in the Local Bone Rig panel to load a character produced by `import_character.py`; the viewport renders its separate textured layers and exposes its full hierarchical bone list. Adjust a bone's X/Y offset and rotation, add keyframes, scrub/interpolate the character pose, and save/open `.whatif` projects. Character JSON, textures and actor keyframes are packaged with the project. The built-in six-part mannequin remains available when no layered character is loaded. Install Python dependencies before going offline. AI story planning, image generation and speech generation still require internet access and valid provider credentials. The layered-character viewport integration is the first delivery in the final four-batch completion plan; full visual QA and export validation remain outstanding.
+
+
+## Long-form episode production
+
+The desktop export panel defaults to a **30-minute target runtime**. The planner allocates that runtime evenly across its generated shots while preserving the timing ratios of motion, facial-expression events, and camera keyframes. To avoid silently stretching a short outline into very long static shots, each planned shot is limited to 12 seconds; a 30-minute export therefore needs at least 150 meaningful story beats. Add more detailed story beats or use a shorter target if the planner reports that the outline is too short.
+
+CLI example:
+```bash
+python produce_story.py story.txt --environment assets/environment.json --character characters/hero/character.json --target-duration-minutes 30 --ai-provider openai --output output/episode.mp4
+```
