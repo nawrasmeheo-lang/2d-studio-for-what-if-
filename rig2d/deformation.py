@@ -14,7 +14,7 @@ class MeshReport:
     @property
     def valid(self): return not (self.inverted or self.collapsed)
 
-def inspect_mesh(skin,points,min_ratio=.03,max_stretch=8):
+def inspect_mesh(skin,points,min_ratio=.25,max_stretch=8):
     if len(points)!=len(skin.vertices): raise ValueError("point count mismatch")
     if not 0<=min_ratio<1 or max_stretch<=1: raise ValueError("invalid limits")
     if any(len(p)!=2 or not all(isfinite(v) for v in p) for p in points): raise ValueError("invalid points")
