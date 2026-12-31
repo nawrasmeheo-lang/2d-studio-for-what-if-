@@ -22,5 +22,7 @@ jobs:
           python -m pip install -r requirements.txt pytest
       - name: Install FFmpeg for MP4 smoke test
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Compile all Python modules (including desktop UI)
+        run: python -m compileall -q .
       - name: Run test suite
         run: python -m pytest -q
