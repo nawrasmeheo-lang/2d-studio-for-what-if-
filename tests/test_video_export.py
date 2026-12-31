@@ -1,5 +1,8 @@
 import unittest
-from rig2d.video_export import iter_scene_frames
+import shutil
+import tempfile
+from pathlib import Path
+from rig2d.video_export import iter_scene_frames,export_session_mp4
 
 class Camera:
     pass
@@ -26,3 +29,11 @@ class ExportTests(unittest.TestCase):
     def test_invalid_fps(self):
         with self.assertRaises(ValueError):
             list(iter_scene_frames(Session(),1,0,lambda t:Camera(),(4,4)))
+    @unittest.skipUnless(shutil.which('ffmpeg'),'FFmpeg unavailable')
+    def test_real_mp4_export(self):
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/'tiny.mp4'
+            result=export_session_mp4(Session(),path,1,2,lambda t:Camera(),(16,16))
+            self.assertTrue(path.exists())
+            self.assertGreater(path.stat().st_size,0)
+            self.assertEqual(result['frames'],2)
