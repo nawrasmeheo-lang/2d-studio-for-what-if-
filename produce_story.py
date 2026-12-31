@@ -48,12 +48,17 @@ def produce_story(story_path, environment, character, output, fps=24,
     output = Path(output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     env_path = Path(environment).resolve()
+    target_shots = (math.ceil(float(target_duration_seconds) / MAX_SHOT_SECONDS)
+                    if target_duration_seconds is not None else None)
+    if target_duration_seconds is not None and not ai_provider:
+        raise ValueError("Select OpenAI or Gemini to generate enough distinct story beats for a long-form episode")
     manifests = plan_story(
         story_path.read_text(encoding="utf-8"),
         {"default": env_path},
         character,
         seconds_per_scene=seconds_per_scene,
         ai_provider=ai_provider,
+        target_shots=target_shots,
     )
     if not manifests:
         raise ValueError("story planning produced no shots")
@@ -63,11 +68,7 @@ def produce_story(story_path, environment, character, output, fps=24,
             raise ValueError("target_duration_seconds must be positive")
         shot_duration = target / len(manifests)
         if shot_duration > MAX_SHOT_SECONDS:
-            required = math.ceil(target / MAX_SHOT_SECONDS)
-            raise ValueError(
-                f"Story produced {len(manifests)} shots; a {target:g}-second episode "
-                f"needs at least {required} story beats (maximum {MAX_SHOT_SECONDS:g} seconds per shot)."
-            )
+            raise ValueError("AI story planner returned too few shots for the requested runtime")
         for manifest_path in manifests:
             _retime_manifest(Path(manifest_path), shot_duration)
     shot_paths = []
