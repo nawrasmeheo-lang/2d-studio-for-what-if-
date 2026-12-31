@@ -56,6 +56,5 @@ class ActorSurfaceTests(unittest.TestCase):
         surface = actor_surface(player, 0, CameraState((160, 100)),
                                 (320, 180), placement, quality=1)
         self.assertEqual(player.requested_size, (100, 200))
-        self.assertEqual(surface.image.getpixel((160, 100)), (255, 0, 0, 255))
-        self.assertEqual(surface.image.getpixel((160, -20)) if False else
-                         surface.image.getpixel((160, 0)), (0, 0, 0, 0))
+        self.assertEqual(surface.image.getpixel((160, 90)), (255, 0, 0, 255))
+        self.assertEqual(surface.image.getpixel((160, 0)), (0, 0, 0, 0))
