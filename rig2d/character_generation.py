@@ -181,12 +181,12 @@ def validate_generation_manifest(data: dict[str, Any]) -> list[str]:
         path = Path(value)
         if path.is_absolute() or ".." in path.parts:
             errors.append(f"unsafe relative path for {key}")
-    for name in OPTIONAL_LAYERS:
+    for name in OPTIONAL_LAYERS + FACE_VARIANT_LAYERS:
         key = f"layer:{name}"
         value = files.get(key)
         if value is not None:
             path = Path(value) if isinstance(value, str) else None
-            if path is None or path.is_absolute() or ".." in path.parts:
+            if path is None or path.is_absolute() or ".." in path.parts or "\\" in value or ":" in value:
                 errors.append(f"unsafe optional layer path for {key}")
     return errors
 
