@@ -1,0 +1,156 @@
+"""Automatic grapheme-to-viseme alignment for dialogue lip sync.
+
+This lightweight aligner needs no API or manual phoneme annotation. It uses
+language-aware letter groups and the measured synthesized WAV duration.
+The 43 viseme IDs each have a distinct procedural mouth profile.
+"""
+from __future__ import annotations
+
+# (opening, width, roundness, teeth visibility, tongue visibility)
+VISEME_SHAPES = {
+    "AA": (0.96, 0.72, 0.28, 0.15, 0.12),
+    "AE": (0.78, 0.88, 0.42, 0.45, 0.10),
+    "AH": (0.70, 0.68, 0.72, 0.10, 0.18),
+    "AO": (0.82, 0.60, 0.92, 0.08, 0.12),
+    "AW": (0.88, 0.76, 0.82, 0.12, 0.14),
+    "AY": (0.66, 0.86, 0.36, 0.48, 0.08),
+    "EH": (0.52, 0.94, 0.24, 0.62, 0.08),
+    "ER": (0.44, 0.74, 0.66, 0.20, 0.12),
+    "EY": (0.58, 0.98, 0.30, 0.58, 0.06),
+    "IH": (0.32, 0.92, 0.20, 0.70, 0.04),
+    "IY": (0.22, 1.00, 0.12, 0.82, 0.02),
+    "OW": (0.70, 0.58, 1.00, 0.08, 0.10),
+    "OY": (0.74, 0.70, 0.88, 0.16, 0.10),
+    "UH": (0.38, 0.64, 0.94, 0.08, 0.12),
+    "UW": (0.28, 0.54, 1.00, 0.04, 0.06),
+    "B":  (0.025, 0.92, 0.18, 0.00, 0.00),
+    "P":  (0.018, 0.96, 0.12, 0.00, 0.00),
+    "M":  (0.012, 0.90, 0.10, 0.00, 0.00),
+    "F":  (0.10, 0.82, 0.16, 0.92, 0.00),
+    "V":  (0.13, 0.78, 0.20, 0.88, 0.00),
+    "TH": (0.22, 0.70, 0.30, 0.35, 0.16),
+    "DH": (0.26, 0.72, 0.34, 0.30, 0.18),
+    "T":  (0.12, 0.76, 0.18, 0.32, 0.00),
+    "D":  (0.16, 0.78, 0.22, 0.30, 0.02),
+    "S":  (0.08, 0.90, 0.10, 0.72, 0.00),
+    "Z":  (0.10, 0.88, 0.14, 0.68, 0.00),
+    "SH": (0.14, 0.72, 0.62, 0.38, 0.00),
+    "ZH": (0.17, 0.70, 0.68, 0.34, 0.00),
+    "CH": (0.16, 0.74, 0.56, 0.42, 0.00),
+    "JH": (0.20, 0.76, 0.52, 0.38, 0.02),
+    "K":  (0.30, 0.74, 0.46, 0.10, 0.10),
+    "G":  (0.34, 0.76, 0.48, 0.08, 0.12),
+    "NG": (0.25, 0.70, 0.60, 0.05, 0.10),
+    "L":  (0.30, 0.84, 0.24, 0.56, 0.14),
+    "R":  (0.24, 0.72, 0.78, 0.12, 0.12),
+    "W":  (0.20, 0.48, 0.98, 0.02, 0.04),
+    "Y":  (0.26, 0.94, 0.16, 0.62, 0.02),
+    "HH": (0.48, 0.72, 0.70, 0.04, 0.08),
+    "KH": (0.36, 0.68, 0.64, 0.04, 0.10),
+    "N":  (0.20, 0.80, 0.20, 0.28, 0.06),
+    "Q":  (0.30, 0.60, 0.88, 0.02, 0.08),
+    "SIL":(0.00, 0.50, 0.00, 0.00, 0.00),
+}
+
+# Longest-match English digraphs are checked before single characters.
+_ENGLISH_GROUPS = (
+    ("tch", "CH"), ("dge", "JH"), ("th", "TH"), ("sh", "SH"),
+    ("ch", "CH"), ("zh", "ZH"), ("ph", "F"), ("ng", "NG"),
+    ("ck", "K"), ("qu", "Q"), ("ee", "IY"), ("ea", "IY"),
+    ("oo", "UW"), ("ou", "AW"), ("ow", "AW"), ("oi", "OY"),
+    ("oy", "OY"), ("ai", "EY"), ("ay", "EY"), ("ei", "EY"),
+    ("ey", "EY"), ("er", "ER"), ("ir", "ER"), ("ur", "ER"),
+    ("ar", "AA"), ("or", "AO"), ("wh", "W"),
+)
+_ENGLISH = {
+    "a":"AE", "b":"B", "c":"K", "d":"D", "e":"EH", "f":"F",
+    "g":"G", "h":"HH", "i":"IH", "j":"JH", "k":"K", "l":"L",
+    "m":"M", "n":"N", "o":"AO", "p":"P", "q":"Q", "r":"R",
+    "s":"S", "t":"T", "u":"UH", "v":"V", "w":"W", "x":"K",
+    "y":"Y", "z":"Z",
+}
+_ARABIC = {
+    "ا":"AA", "أ":"AH", "إ":"IH", "آ":"AA", "ء":"AH", "ؤ":"UW",
+    "ئ":"IY", "ب":"B", "ت":"T", "ث":"TH", "ج":"JH", "ح":"HH",
+    "خ":"KH", "د":"D", "ذ":"DH", "ر":"R", "ز":"Z", "س":"S",
+    "ش":"SH", "ص":"S", "ض":"D", "ط":"T", "ظ":"DH", "ع":"AH",
+    "غ":"G", "ف":"F", "ق":"Q", "ك":"K", "ل":"L", "م":"M",
+    "ن":"N", "ه":"HH", "ة":"AH", "و":"W", "ؤ":"UW", "ي":"Y",
+    "ى":"AA", "پ":"P", "ڤ":"V", "چ":"CH", "ژ":"ZH", "گ":"G",
+}
+_ARABIC_MARKS = set("ًٌٍَُِّْٰـ")
+
+def text_to_visemes(text: str) -> list[str]:
+    """Convert Arabic/English text to a sequence of the 43 mouth pose IDs."""
+    if not isinstance(text, str):
+        raise TypeError("dialogue text must be a string")
+    result = []
+    value = text.casefold()
+    i = 0
+    while i < len(value):
+        char = value[i]
+        if char.isspace():
+            if result and result[-1] != "SIL":
+                result.append("SIL")
+            i += 1
+            continue
+        if char in _ARABIC_MARKS:
+            i += 1
+            continue
+        if char in ".,!?;:،؟…":
+            if result and result[-1] != "SIL":
+                result.append("SIL")
+            i += 1
+            continue
+        if char in _ARABIC:
+            result.append(_ARABIC[char])
+            i += 1
+            continue
+        matched = False
+        if "a" <= char <= "z":
+            for group, shape in _ENGLISH_GROUPS:
+                if value.startswith(group, i):
+                    result.append(shape)
+                    i += len(group)
+                    matched = True
+                    break
+        if matched:
+            continue
+        if char in _ENGLISH:
+            result.append(_ENGLISH[char])
+        i += 1
+    while result and result[-1] == "SIL":
+        result.pop()
+    return result or ["SIL"]
+
+def align_text_to_visemes(text: str, start: float, duration: float) -> list[dict]:
+    """Distribute visemes across a synthesized utterance without manual timing.
+
+    Vowels receive slightly more time than closures; small overlaps soften
+    coarticulation. Times are absolute seconds in the scene timeline.
+    """
+    import math
+    if not math.isfinite(start) or start < 0:
+        raise ValueError("start must be a finite non-negative time")
+    if not math.isfinite(duration) or duration <= 0:
+        raise ValueError("duration must be a finite positive value")
+    shapes = text_to_visemes(text)
+    weights = [1.35 if shape in {
+        "AA","AE","AH","AO","AW","AY","EH","ER","EY","IH","IY",
+        "OW","OY","UH","UW"
+    } else 0.72 if shape == "SIL" else 0.88 for shape in shapes]
+    total = sum(weights)
+    cursor = start
+    events = []
+    for shape, weight in zip(shapes, weights):
+        span = duration * weight / total
+        overlap = min(0.012, span * 0.12)
+        events.append({
+            "start": round(max(start, cursor - overlap), 4),
+            "end": round(min(start + duration, cursor + span + overlap), 4),
+            "shape": shape,
+        })
+        cursor += span
+    events[0]["start"] = round(start, 4)
+    events[-1]["end"] = round(start + duration, 4)
+    return events
