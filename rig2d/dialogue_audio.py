@@ -93,8 +93,13 @@ def synthesize_manifest_dialogue(manifest_path: str | Path, output_dir: str | Pa
         locked_provider = voice_profile.get("provider")
         if provider_mode != "both" and locked_provider and locked_provider != provider_mode:
             raise ValueError(f"voice provider lock for {name} is {locked_provider}, not {provider_mode}")
+        fallback_provider = (os.getenv("AI_TTS_PROVIDER") or os.getenv("AI_PROVIDER"))
+        if provider_mode == "both" and not locked_provider and not fallback_provider:
+            fallback_provider = ("openai" if os.getenv("OPENAI_API_KEY") else
+                                 "gemini" if (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")) else
+                                 "openai")
         provider = locked_provider or (provider_mode if provider_mode != "both" else
-                                       os.getenv("AI_TTS_PROVIDER") or os.getenv("AI_PROVIDER", "openai"))
+                                       fallback_provider or "openai")
         voice_id = voice_profile.get("voice_id")
         if not voice_id:
             voice_id = _default_voice_id(provider, name)
