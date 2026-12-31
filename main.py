@@ -243,7 +243,7 @@ class Editor(QMainWindow):
         self.seek(frame)
         self.statusBar().showMessage(f"Keyframe deleted at frame {frame}", 2500)
 
-    def build_ai_panel(self, parent):
+    def build_prop_panel(self, parent):\n        group=QGroupBox("SCENE PROPS — Furniture & Objects"); box=QVBoxLayout(group)\n        info=QLabel("اختر قطعة لإضافتها للمشهد، ثم اسحبها إلى مكانها.")\n        info.setWordWrap(True); box.addWidget(info)\n        grid=QHBoxLayout()\n        for label,kind in [("Sofa","sofa"),("Chair","chair"),("Table","table"),("Bed","bed"),("Lamp","lamp"),("Plant","plant"),("Tree","tree"),("Door","door"),("Window","window")]:\n            btn=QPushButton(label); btn.clicked.connect(lambda checked=False,k=kind:self.stage.add_prop(k)); grid.addWidget(btn)\n            if grid.count()==3:\n                box.addLayout(grid); grid=QHBoxLayout()\n        if grid.count(): box.addLayout(grid)\n        parent.addWidget(group)\n\n    def build_ai_panel(self, parent):
         group=QGroupBox("AI Studio — OpenAI / Gemini"); form=QFormLayout(group)
         self.provider=QComboBox(); self.provider.addItems(["openai","gemini"]); self.provider.setCurrentText(os.getenv("AI_PROVIDER","openai"))
         form.addRow("AI provider",self.provider)
@@ -412,7 +412,7 @@ class Editor(QMainWindow):
         if not path: return
         self.scene_keys[str(self.active_scene)] = self.keys
         self.scene_poses[str(self.active_scene)] = {k: list(v) for k, v in self.stage.pose.items()}
-        data = {"format": "what-if-studio", "version": 2, "fps": 24, "frame_count": 240, "active_scene": self.active_scene, "pose": self.stage.pose, "scenes": {k: {"keys": v, "pose": self.scene_poses.get(k, DEFAULT)} for k, v in self.scene_keys.items()}}
+        data = {"format": "what-if-studio", "version": 2, "fps": 24, "frame_count": 240, "active_scene": self.active_scene, "pose": self.stage.pose, "objects": self.stage.objects, "scenes": {k: {"keys": v, "pose": self.scene_poses.get(k, DEFAULT)} for k, v in self.scene_keys.items()}}
         try:
             Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
             self.save_state.setText("●  PROJECT SAVED")
