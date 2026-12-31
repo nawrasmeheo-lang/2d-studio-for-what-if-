@@ -25,7 +25,7 @@ class CharacterImportTests(unittest.TestCase):
                 continue
             path = root / f"{name}.png"
             image = Image.new("RGBA", (64, 96), (0, 0, 0, 0))
-            ImageDraw.Draw(image).rectangle((10, 10, 50, 90), fill=(200, 80, 90, 255))
+            ImageDraw.Draw(image).rectangle((10, 5, 54, 95), fill=(200, 80, 90, 255))
             image.save(path)
             files[f"layer:{name}"] = path.name
         manifest = {
@@ -73,8 +73,10 @@ class CharacterImportTests(unittest.TestCase):
             actor = load_character(result)
             self.assertEqual(len(actor.parts), 14)
             self.assertEqual(actor.render({}, (64, 96), quality=1).size, (64, 96))
-            self.assertLess(data["parts"][0]["z"], data["parts"][9]["z"])
-            self.assertLess(data["parts"][9]["z"], data["parts"][10]["z"])
+            depths = {part["name"]: part["z"] for part in data["parts"]}
+            self.assertLess(depths["thigh_left"], depths["torso"])
+            self.assertLess(depths["torso"], depths["head"])
+            self.assertLess(depths["head"], depths["upper_arm_right"])
 
     def test_optional_face_layers_bind_to_head_and_render_above_body(self):
         with tempfile.TemporaryDirectory() as directory:
