@@ -35,9 +35,12 @@ def _draw_viseme_mouth(draw, center, frame, scale):
     """Render a distinct procedural mouth profile selected from 43 visemes."""
     from rig2d.viseme_alignment import VISEME_SHAPES
     shape=frame.get("mouth_shape","SIL")
-    opening,width,roundness,teeth,tongue=VISEME_SHAPES.get(shape,VISEME_SHAPES["SIL"])
-    fallback=max(0.,min(1.,float(frame.get("mouth",0))))
-    opening=max(opening, fallback*.72)
+    default=VISEME_SHAPES.get(shape,VISEME_SHAPES["SIL"])
+    opening=max(0.,min(1.,float(frame.get("mouth",default[0]))))
+    width=max(0.,min(1.,float(frame.get("mouth_width",default[1]))))
+    roundness=max(0.,min(1.,float(frame.get("mouth_roundness",default[2]))))
+    teeth=max(0.,min(1.,float(frame.get("mouth_teeth",default[3]))))
+    tongue=max(0.,min(1.,float(frame.get("mouth_tongue",default[4]))))
     x,y=center
     half_w=(1.8+width*3.4)*scale
     half_h=(.35+opening*3.4)*scale
