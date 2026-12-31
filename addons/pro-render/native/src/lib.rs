@@ -8,13 +8,14 @@ use pyo3::prelude::*;
 
 #[cfg(windows)]
 mod windows_renderer {
+    use std::collections::HashMap;
     use windows::core::Interface;
     use windows::Win32::Foundation::{HMODULE, RPC_E_CHANGED_MODE};
     use windows::Win32::Graphics::Direct2D::{
         D2D1CreateFactory, ID2D1DeviceContext, ID2D1Factory1, D2D1_ALPHA_MODE_PREMULTIPLIED,
         D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1, D2D1_COLOR_F,
         D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_ELLIPSE, D2D1_FACTORY_TYPE_SINGLE_THREADED,
-        D2D1_PIXEL_FORMAT, D2D1_POINT_2F, D2D1_RECT_F,
+        D2D1_PIXEL_FORMAT, D2D_POINT_2F, D2D_RECT_F,
     };
     use windows::Win32::Graphics::Direct3D::{
         D3D_DRIVER_TYPE_HARDWARE, D3D_FEATURE_LEVEL_10_0, D3D_FEATURE_LEVEL_10_1,
@@ -131,6 +132,7 @@ mod windows_renderer {
             }));
         }
 
+        let mut brushes = HashMap::new();
         for &(kind, x, y, w, h, red, green, blue, alpha) in commands {
             let color = D2D1_COLOR_F {
                 r: red as f32 / 255.0,
@@ -138,10 +140,15 @@ mod windows_renderer {
                 b: blue as f32 / 255.0,
                 a: alpha as f32 / 255.0,
             };
-            let brush = unsafe { context.CreateSolidColorBrush(&color, None)? };
+            let key = (red, green, blue, alpha);
+            if !brushes.contains_key(&key) {
+                let brush = unsafe { context.CreateSolidColorBrush(&color, None)? };
+                brushes.insert(key, brush);
+            }
+            let brush = brushes.get(&key).expect("brush inserted");
             match kind {
                 0 => {
-                    let rect = D2D1_RECT_F {
+                    let rect = D2D_RECT_F {
                         left: x,
                         top: y,
                         right: x + w,
@@ -151,7 +158,7 @@ mod windows_renderer {
                 }
                 1 => {
                     let ellipse = D2D1_ELLIPSE {
-                        point: D2D1_POINT_2F {
+                        point: D2D_POINT_2F {
                             x: x + w * 0.5,
                             y: y + h * 0.5,
                         },
