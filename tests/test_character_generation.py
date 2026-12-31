@@ -4,8 +4,8 @@ import unittest
 from pathlib import Path
 
 from rig2d.character_generation import (
-    CharacterBrief, REQUIRED_LAYERS, VIEWS, build_character_prompt,
-    build_generation_request, validate_generation_manifest,
+    CharacterBrief, REQUIRED_LANDMARKS, REQUIRED_LAYERS, VIEWS,
+    build_character_prompt, build_generation_request, validate_generation_manifest,
     write_generation_request,
 )
 
@@ -19,18 +19,21 @@ class CharacterGenerationTests(unittest.TestCase):
             distinguishing_features=("crescent birthmark below the left eye", "short curly hair"),
         )
 
-    def test_request_locks_identity_and_requests_views_and_layers(self):
+    def test_request_locks_identity_and_requests_views_layers_and_joints(self):
         request = build_generation_request(self.brief, "nour_main")
         self.assertEqual(request["identity_lock"]["name"], "Nour")
         self.assertEqual(request["required_views"], list(VIEWS))
         self.assertEqual(request["required_layers"], list(REQUIRED_LAYERS))
+        self.assertEqual(request["required_landmarks"], list(REQUIRED_LANDMARKS))
         self.assertIn("same exact character", request["prompt"])
         self.assertEqual(request["canvas"]["color"], "RGBA")
 
-    def test_prompt_warns_flat_sheet_is_not_rig_ready(self):
+    def test_prompt_warns_flat_sheet_is_not_rig_ready_and_requests_pivots(self):
         prompt = build_character_prompt(self.brief)
         self.assertIn("flattened model sheet is reference material", prompt)
         self.assertIn("hidden overlap pixels", prompt)
+        self.assertIn("machine-readable", prompt)
+        self.assertIn("shoulder_left", prompt)
 
     def test_rejects_unsafe_character_id(self):
         with self.assertRaises(ValueError):
