@@ -1,6 +1,7 @@
 """Per-character dialogue synthesis, audio mixing tracks, and audio-driven mouth cues."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -12,8 +13,22 @@ from audio_engine import speech_cues
 from .ai_audio import generate_speech
 
 
-def _slug(value: str) -> str:
-    return re.sub(r"[^a-zA-Z0-9_-]+", "-", value.strip()).strip("-_").lower()[:32] or "story"
+""
+
+def _default_voice_id(provider: str, character_name: str) -> str:
+    voices = {
+        "openai": ("alloy", "ash", "ballad", "coral", "echo", "fable", "onyx",
+                   "nova", "sage", "shimmer", "verse", "marin", "cedar"),
+        "gemini": ("Zephyr", "Puck", "Charon", "Kore", "Fenrir", "Leda", "Orus",
+                   "Aoede", "Callirrhoe", "Autonoe", "Enceladus", "Iapetus",
+                   "Umbriel", "Algieba", "Despina", "Erinome", "Algenib",
+                   "Rasalgethi", "Laomedeia", "Achernar", "Alnilam", "Schedar",
+                   "Gacrux", "Pulcherrima", "Achird", "Zubenelgenubi",
+                   "Vindemiatrix", "Sadachbia", "Sadaltager", "Sulafat"),
+    }
+    options = voices[provider]
+    index = int.from_bytes(hashlib.sha256(character_name.casefold().encode("utf-8")).digest()[:4], "big")
+    return options[index % len(options)]
 
 
 def _normalise_wav(source: Path, target: Path) -> Path:
@@ -80,7 +95,7 @@ def synthesize_manifest_dialogue(manifest_path: str | Path, output_dir: str | Pa
                                        os.getenv("AI_TTS_PROVIDER") or os.getenv("AI_PROVIDER", "openai"))
         voice_id = voice_profile.get("voice_id")
         if not voice_id:
-            voice_id = os.getenv("OPENAI_TTS_VOICE", "alloy") if provider == "openai" else os.getenv("GEMINI_TTS_VOICE", "Kore")
+            voice_id = _default_voice_id(provider, name)
         actor = next((a for a in data.get("actors", [])
                       if a.get("character_name") == name or a.get("id", "").startswith(_slug(name) + "_")), None)
         if actor is None:
@@ -95,7 +110,7 @@ def synthesize_manifest_dialogue(manifest_path: str | Path, output_dir: str | Pa
             raw_path = out / (stem + (".mp3" if provider == "openai" else ".wav"))
             wav_path = out / (stem + ".pcm.wav")
             language = voice_profile.get("language")
-            style = voice_profile.get("style") or "natural cinematic"
+            style = voice_profile.get("style") or "natural animated cinematic"
             instructions = (f"Speak in {language}. " if language else "Speak in the language of the supplied dialogue. ")
             instructions += f"Use a {style} delivery with expressive emotional nuance; do not translate the dialogue."
             generate_speech(text, raw_path, provider=provider, voice=voice_id,
