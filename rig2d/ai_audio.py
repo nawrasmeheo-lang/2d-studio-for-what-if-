@@ -3,6 +3,8 @@ from __future__ import annotations
 import base64
 import json
 import os
+import wave
+import io
 from pathlib import Path
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -54,7 +56,12 @@ def generate_speech(text: str, output: str | Path, *, provider: str | None = Non
                                 if part.get("inlineData") or part.get("inline_data")), None)
                 if not encoded:
                     raise AIProviderError("Gemini returned no audio data")
-                audio_bytes = base64.b64decode(encoded)
+                pcm = base64.b64decode(encoded)
+                wav_buffer = io.BytesIO()
+                with wave.open(wav_buffer, "wb") as wav:
+                    wav.setnchannels(1); wav.setsampwidth(2); wav.setframerate(24000)
+                    wav.writeframes(pcm)
+                audio_bytes = wav_buffer.getvalue()
     except HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")[:1000]
         raise AIProviderError(f"{selected} speech API HTTP {exc.code}: {detail}") from exc
