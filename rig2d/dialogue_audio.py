@@ -97,8 +97,10 @@ def synthesize_manifest_dialogue(manifest_path: str | Path, output_dir: str | Pa
             stem = f"line-{line_index:04d}-{_slug(name)}"
             raw_path = out / (stem + (".mp3" if provider == "openai" else ".wav"))
             wav_path = out / (stem + ".pcm.wav")
-            instructions = ("Speak naturally and expressively, with cinematic emotional nuance. "
-                            "Use the language of the supplied dialogue; do not translate it.")
+            language = voice_profile.get("language")
+            style = voice_profile.get("style") or "natural cinematic"
+            instructions = (f"Speak in {language}. " if language else "Speak in the language of the supplied dialogue. ")
+            instructions += f"Use a {style} delivery with expressive emotional nuance; do not translate the dialogue."
             generate_speech(text, raw_path, provider=provider, voice=voice_id,
                             instructions=instructions)
             _normalise_wav(raw_path, wav_path)
