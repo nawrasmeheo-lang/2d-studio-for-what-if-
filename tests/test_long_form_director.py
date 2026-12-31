@@ -5,7 +5,7 @@ from rig2d.ai_story_director import direct_story_with_ai, MAX_SHOTS_PER_REQUEST
 
 def shot():
     return {"background": "forest", "mood": "calm", "actors": [{
-        "action": "walk", "expression": "neutral",
+        "name": "Ari", "action": "walk", "expression": "neutral",
         "start": [0.2, 0.8], "end": [0.8, 0.8], "speech": []
     }]}
 
@@ -24,6 +24,20 @@ class LongFormDirectorTests(unittest.TestCase):
         self.assertIn("exactly 20", generate.call_args_list[0].args[0].lower())
         self.assertIn("continuity from previous shots", generate.call_args_list[1].args[0].lower())
         self.assertIn("exactly 1", generate.call_args_list[1].args[0].lower())
+
+
+    @patch("rig2d.ai_story_director.generate_json")
+    def test_accepts_multiple_named_characters_with_independent_dialogue(self, generate):
+        item = shot()
+        item["actors"].append({
+            "name": "Mira", "action": "idle", "expression": "angry",
+            "start": [0.8, 0.8], "end": [0.8, 0.8],
+            "speech": [[1, 2, 0.7]],
+        })
+        generate.return_value = {"scenes": [item]}
+        scenes = direct_story_with_ai("Ari meets Mira.", seconds=4, provider="openai")
+        self.assertEqual([actor["name"] for actor in scenes[0]["actors"]], ["Ari", "Mira"])
+        self.assertEqual(scenes[0]["actors"][1]["speech"], [[1, 2, 0.7]])
 
     @patch("rig2d.ai_story_director.generate_json")
     def test_rejects_batch_with_wrong_number_of_shots(self, generate):
