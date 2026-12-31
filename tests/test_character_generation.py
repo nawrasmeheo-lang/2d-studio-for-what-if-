@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from rig2d.character_generation import (
-    CharacterBrief, OPTIONAL_LAYERS, REQUIRED_LANDMARKS, REQUIRED_LAYERS, VIEWS,
+    CharacterBrief, OPTIONAL_LAYERS, FACE_VARIANT_LAYERS, REQUIRED_LANDMARKS, REQUIRED_LAYERS, VIEWS,
     build_character_prompt, build_generation_request, validate_generation_manifest,
     write_generation_request,
 )
@@ -25,6 +25,8 @@ class CharacterGenerationTests(unittest.TestCase):
         self.assertEqual(request["required_views"], list(VIEWS))
         self.assertEqual(request["required_layers"], list(REQUIRED_LAYERS))
         self.assertEqual(request["optional_layers"], list(OPTIONAL_LAYERS))
+        self.assertEqual(request["face_variant_layers"], list(FACE_VARIANT_LAYERS))
+        self.assertIn("eyes_happy", request["deliverables"]["face_variant_layers"])
         self.assertEqual(request["required_landmarks"], list(REQUIRED_LANDMARKS))
         self.assertIn("same exact character", request["prompt"])
         self.assertEqual(request["canvas"]["color"], "RGBA")
@@ -36,6 +38,7 @@ class CharacterGenerationTests(unittest.TestCase):
         self.assertIn("machine-readable", prompt)
         self.assertIn("shoulder_left", prompt)
         self.assertIn("hair_front", prompt)
+        self.assertIn("eyes_happy", prompt)
 
     def test_rejects_unsafe_character_id(self):
         with self.assertRaises(ValueError):
