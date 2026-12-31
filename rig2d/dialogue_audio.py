@@ -140,5 +140,9 @@ def synthesize_manifest_dialogue(manifest_path: str | Path, output_dir: str | Pa
                 _merge_cues(wav_path, start, fps=fps))
             actor.setdefault("phonemes", []).extend(
                 align_text_to_visemes(text, start, _wav_duration(wav_path)))
+    # Sorted cue arrays enable logarithmic lookup during frame rendering.
+    for actor in data.get("actors", []):
+        if isinstance(actor.get("phonemes"), list):
+            actor["phonemes"].sort(key=lambda cue: (cue.get("start", 0), cue.get("end", 0)))
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return tracks
