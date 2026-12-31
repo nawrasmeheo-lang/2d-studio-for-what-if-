@@ -27,7 +27,7 @@ class TaskWorker(QObject):
 
 class Stage(QWidget):
     def __init__(self):
-        super().__init__(); self.pose={k:v[:] for k,v in DEFAULT.items()}; self.drag=None; self.setMinimumSize(480,300)
+        super().__init__(); self.pose={k:v[:] for k,v in DEFAULT.items()}; self.drag=None; self.tool="select"; self.art=[]; self.active_art=None; self.art_start=None; self.setMinimumSize(480,300)
     def origin(self,k):
         x,y,_=self.pose[k]; return QPointF(self.width()/2+x,self.height()/2+y)
     def paintEvent(self,event):
@@ -45,7 +45,7 @@ class Stage(QWidget):
     def mouseMoveEvent(self,e):
         if self.drag:
             k=self.drag; d=e.position()-self.origin(k); self.pose[k][2]=math.degrees(math.atan2(d.x(),d.y())); self.update()
-    def mouseReleaseEvent(self,e): self.drag=None
+    def mouseReleaseEvent(self,e):\n        self.drag=None\n        self.active_art=None\n        self.art_start=None
 
 class Editor(QMainWindow):
     def __init__(self):
