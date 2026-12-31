@@ -39,3 +39,24 @@ Keep keys in local environment variables or your deployment secret store. Do not
 paste keys into chat, source files, commits, issues, or logs. Calls to either provider
 may incur charges under the corresponding account. The application does not send
 requests until an AI command is explicitly selected.
+
+
+## Speech generation
+
+OpenAI and Gemini speech generation are available through the story exporter.
+Set `OPENAI_API_KEY` and/or `GEMINI_API_KEY` (Google's `GOOGLE_API_KEY`
+is also accepted). `OPENAI_TTS_MODEL`, `OPENAI_TTS_VOICE`,
+`GEMINI_TTS_MODEL`, and `GEMINI_TTS_VOICE` select defaults. Optional
+`AI_TTS_PROVIDER=openai|gemini` selects the fallback provider when a
+character has no provider lock.
+
+Use `--tts-provider both` to allow a different locked provider per character,
+or `--tts-provider openai|gemini` to require one provider. In both mode a
+character's identity voice provider takes precedence, then `AI_TTS_PROVIDER`,
+then `AI_PROVIDER`, then OpenAI. Each timed dialogue line is synthesized
+separately, converted to PCM WAV for analysis/mixing, and placed at its
+storyboard timestamp. The audio amplitude envelope produces `talking` face
+events; provide a `mouth_talking` optional face layer for visible mouth
+switching. This is activity-based mouth cueing, not phoneme/viseme lip sync.
+OpenAI receives natural-delivery instructions; Gemini currently uses its
+prebuilt voice selection without equivalent per-line style instructions.
