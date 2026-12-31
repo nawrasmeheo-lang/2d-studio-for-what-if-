@@ -9,7 +9,8 @@ from typing import Mapping
 from PIL import Image
 
 from .character_generation import (
-    REQUIRED_LANDMARKS, REQUIRED_LAYERS, VIEWS, validate_generation_manifest,
+    OPTIONAL_LAYERS, REQUIRED_LANDMARKS, REQUIRED_LAYERS, VIEWS,
+    validate_generation_manifest,
 )
 
 
@@ -22,6 +23,7 @@ PART_BONES = {
     "thigh_left": "left_upper_leg", "shin_left": "left_lower_leg",
     "foot_left": "left_foot", "thigh_right": "right_upper_leg",
     "shin_right": "right_lower_leg", "foot_right": "right_foot",
+    "eyes": "head", "eyebrows": "head", "mouth": "head", "hair_front": "head",
 }
 
 
@@ -51,6 +53,9 @@ def _normalise_landmarks(width: int, height: int, supplied: Mapping | None):
     if supplied is not None:
         if not isinstance(supplied, Mapping):
             raise ValueError("landmarks must be an object")
+        missing = set(LANDMARKS) - set(supplied)
+        if missing:
+            raise ValueError("missing landmarks: " + ", ".join(sorted(missing)))
         for name, value in supplied.items():
             if name not in LANDMARKS:
                 raise ValueError(f"unknown landmark: {name}")
@@ -129,7 +134,9 @@ def import_character_package(package_dir: str | Path, output_path: str | Path,
 
     dimensions = None
     source_parts = []
-    for z, name in enumerate(REQUIRED_LAYERS):
+    for z, name in enumerate(REQUIRED_LAYERS + tuple(
+        name for name in OPTIONAL_LAYERS if f"layer:{name}" in files
+    )):
         path = _safe_package_file(root, files[f"layer:{name}"])
         if not path.is_file():
             raise FileNotFoundError(f"missing generated layer: {name}")
