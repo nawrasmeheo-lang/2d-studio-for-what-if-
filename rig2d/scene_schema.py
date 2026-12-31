@@ -2,6 +2,7 @@
 from dataclasses import dataclass, field
 from math import isfinite
 from .environment import Environment
+from .motion_controller import MotionEvent
 
 def point(value):
     if len(value)!=2 or not all(isfinite(v) for v in value):
@@ -15,11 +16,14 @@ class Actor:
     anchor: str
     scale: float = 1.0
     z: float = 1.0
+    motion: tuple = ()
     def __post_init__(self):
         if not all(isinstance(v,str) and v for v in (self.id,self.asset,self.anchor)):
             raise ValueError("actor id, asset and anchor required")
         if not isfinite(self.scale) or self.scale<=0 or not isfinite(self.z):
             raise ValueError("invalid actor transform")
+        if not all(isinstance(event,MotionEvent) for event in self.motion):
+            raise TypeError("actor motion must contain MotionEvent objects")
 
 @dataclass(frozen=True)
 class CameraKey:
