@@ -6,7 +6,7 @@ from pathlib import Path
 from math import isfinite
 from .audio_engine_bridge import mux_audio_track
 
-def iter_scene_frames(session,duration,fps,camera_at,viewport,plan_at=None,quality=2,safe=True,background=(0,0,0,0)):
+def iter_scene_frames(session,duration,fps,camera_at,viewport,plan_at=None,quality=4,safe=True,background=(0,0,0,0)):
     if not isfinite(duration) or duration<=0 or type(fps)!=int or not 1<=fps<=120:
         raise ValueError("invalid export timing")
     if len(viewport)!=2 or any(type(v)!=int or v<=0 for v in viewport):
