@@ -13,6 +13,7 @@ from pathlib import Path
 from director import direct_story
 from .ai_story_director import direct_story_with_ai
 from .environment_manifest import load_environment
+from .character_identity import resolve_character_identity
 
 
 _ACTION_MOTION = {
@@ -94,13 +95,18 @@ def plan_story(
         ]
         actors_manifest = []
         dialogue = []
+        identities = {}
         asset_map = character_assets or {}
         for actor_index, actor in enumerate(shot["actors"]):
             actor_name = actor["name"]
-            asset_value = asset_map.get(actor_name) or (character_asset if actor_name.casefold() == "hero" else None)
-            if asset_value is None:
+            roster_entry = asset_map.get(actor_name)
+            if roster_entry is None and actor_name.casefold() == "hero":
+                roster_entry = character_asset
+            if roster_entry is None:
                 raise ValueError(f"no character asset mapped for '{actor_name}'; provide character_assets")
-            actor_rel = _safe_relative(root, asset_value)
+            identity = resolve_character_identity(actor_name, roster_entry, root)
+            identities[actor_name] = identity
+            actor_rel = _safe_relative(root, identity["asset"])
             action = actor["action"]
             motion_name = _ACTION_MOTION.get(action, "idle")
             start_x, end_x = actor["start"][0], actor["end"][0]
@@ -143,6 +149,7 @@ def plan_story(
                 "source": "story_adapter", "shot": index, "place": place,
                 "mood": shot["mood"], "dialogue": dialogue,
                 "characters": [actor["name"] for actor in shot["actors"]],
+                "character_identities": identities,
                 "note": "Actions outside the procedural locomotion set are retained as intent metadata and currently render as idle.",
             },
         }
