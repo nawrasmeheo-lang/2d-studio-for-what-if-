@@ -11,12 +11,13 @@ mod windows_renderer {
     use std::collections::HashMap;
     use std::mem::ManuallyDrop;
     use windows::core::Interface;
+    use windows_numerics::Vector2;
     use windows::Win32::Foundation::{HMODULE, RPC_E_CHANGED_MODE};
     use windows::Win32::Graphics::Direct2D::Common::{
         D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT, D2D_RECT_F,
     };
     use windows::Win32::Graphics::Direct2D::{
-        D2D1CreateFactory, D2D_POINT_2F, ID2D1DeviceContext, ID2D1Factory1, ID2D1RenderTarget,
+        D2D1CreateFactory, ID2D1DeviceContext, ID2D1Factory1, ID2D1RenderTarget,
         D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
         D2D1_ELLIPSE, D2D1_FACTORY_TYPE_SINGLE_THREADED,
     };
@@ -161,9 +162,9 @@ mod windows_renderer {
                 }
                 1 => {
                     let ellipse = D2D1_ELLIPSE {
-                        point: D2D_POINT_2F {
-                            x: x + w * 0.5,
-                            y: y + h * 0.5,
+                        point: Vector2 {
+                            X: x + w * 0.5,
+                            Y: y + h * 0.5,
                         },
                         radiusX: w * 0.5,
                         radiusY: h * 0.5,
@@ -173,8 +174,8 @@ mod windows_renderer {
                 2 => {
                     unsafe {
                         context.DrawLine(
-                            D2D_POINT_2F { x, y },
-                            D2D_POINT_2F { x: x + w, y },
+                            Vector2 { X: x, Y: y },
+                            Vector2 { X: x + w, Y: y },
                             brush,
                             h.max(1.0),
                             None,
