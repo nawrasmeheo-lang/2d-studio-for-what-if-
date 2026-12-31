@@ -2,7 +2,7 @@
 import sys, json, math, os
 from pathlib import Path
 from PySide6.QtCore import Qt, QTimer, QPointF, QThread, Signal, QObject
-from PySide6.QtGui import QPainter, QPen, QColor
+from PySide6.QtGui import QPainter, QPen, QColor, QPixmap
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout,
     QHBoxLayout, QPushButton, QSlider, QLabel, QFileDialog, QComboBox,
     QTextEdit, QLineEdit, QMessageBox, QGroupBox, QFormLayout, QSplitter, QScrollArea, QListWidget)
@@ -35,12 +35,19 @@ class Stage(QWidget):
         self.object_drag = None
         self.selected_prop = -1
         self.background = '#263448'
+        self.background_image = ''
         self.drag_offset = QPointF()
         self.setMinimumSize(480, 300)
 
     def origin(self, key):
         x, y, _ = self.pose[key]
         return QPointF(self.width() / 2 + x, self.height() / 2 + y)
+
+    def add_image_prop(self, path):
+        self.objects.append({'kind': 'image', 'path': path, 'x': self.width() / 2, 'y': self.height() / 2 + 90, 'scale': 1.0, 'rotation': 0})
+        self.selected_prop = len(self.objects) - 1
+        self.prop_selected.emit(self.selected_prop)
+        self.update()
 
     def add_prop(self, kind):
         self.objects.append({'kind': kind, 'x': self.width() / 2, 'y': self.height() / 2 + 90, 'scale': 1.0, 'rotation': 0})
@@ -55,6 +62,12 @@ class Stage(QWidget):
         p.translate(obj.get('x', 0), obj.get('y', 0))
         p.rotate(obj.get('rotation', 0))
         p.scale(obj.get('scale', 1), obj.get('scale', 1))
+        if kind == 'image':
+            pixmap = QPixmap(obj.get('path', ''))
+            if not pixmap.isNull():
+                p.drawPixmap(-60, -60, 120, 120, pixmap)
+            p.restore()
+            return
         wood, dark, fabric = QColor('#b87949'), QColor('#70452f'), QColor('#4b8da8')
         p.setPen(QPen(dark, 4))
         p.setBrush(wood)
@@ -82,6 +95,10 @@ class Stage(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.fillRect(self.rect(), QColor(self.background))
+        if self.background_image:
+            background_pixmap = QPixmap(self.background_image)
+            if not background_pixmap.isNull():
+                p.drawPixmap(self.rect(), background_pixmap)
         p.setPen(QPen(QColor('#29384b'), 1))
         for x in range(0, self.width(), 40): p.drawLine(x, 0, x, self.height())
         for y in range(0, self.height(), 40): p.drawLine(0, y, self.width(), y)
@@ -143,6 +160,7 @@ class Editor(QMainWindow):
         self.scene_poses = {}
         self.scene_objects = {}
         self.scene_backgrounds = {}
+        self.scene_background_images = {}
         self.active_scene = 0
         self.frame_count = 240
         self.fps = 24
@@ -281,11 +299,13 @@ class Editor(QMainWindow):
         self.scene_poses[str(self.active_scene)] = {k: list(v) for k, v in self.stage.pose.items()}
         self.scene_objects[str(self.active_scene)] = [dict(obj) for obj in self.stage.objects]
         self.scene_backgrounds[str(self.active_scene)] = self.stage.background
+        self.scene_background_images[str(self.active_scene)] = self.stage.background_image
         self.active_scene = index
         self.keys = self.scene_keys.get(str(index), {})
         self.stage.pose = {k: list(v) for k, v in self.scene_poses.get(str(index), DEFAULT).items()}
         self.stage.objects = [dict(obj) for obj in self.scene_objects.get(str(index), [])]
         self.stage.background = self.scene_backgrounds.get(str(index), '#263448')
+        self.stage.background_image = self.scene_background_images.get(str(index), '')
         self.stage.selected_prop = -1
         self.sync_prop_controls(-1) if hasattr(self, 'prop_list') else None
         self.stage.update()
@@ -345,6 +365,12 @@ class Editor(QMainWindow):
         info = QLabel('أضف الأثاث والديكور، ثم حدّد العنصر لتعديل حجمه ودورانه وترتيبه.')
         info.setWordWrap(True)
         box.addWidget(info)
+        import_prop_btn = QPushButton('Import image as object…')
+        import_prop_btn.clicked.connect(self.import_prop_image)
+        box.addWidget(import_prop_btn)
+        import_bg_btn = QPushButton('Set background image…')
+        import_bg_btn.clicked.connect(self.import_background_image)
+        box.addWidget(import_bg_btn)
         for index, (label, kind) in enumerate([('Sofa', 'sofa'), ('Chair', 'chair'), ('Table', 'table'), ('Bed', 'bed'), ('Lamp', 'lamp'), ('Plant', 'plant'), ('Tree', 'tree'), ('Door', 'door'), ('Window', 'window')]):
             if index % 3 == 0:
                 row = QHBoxLayout()
@@ -389,6 +415,16 @@ class Editor(QMainWindow):
         parent.addWidget(group)
         self.stage.prop_selected.connect(self.sync_prop_controls)
         self.refresh_prop_list()
+
+    def import_prop_image(self):
+        path, _ = QFileDialog.getOpenFileName(self, 'Import scene object image', '', 'Images (*.png *.jpg *.jpeg *.webp)')
+        if path: self.stage.add_image_prop(path)
+
+    def import_background_image(self):
+        path, _ = QFileDialog.getOpenFileName(self, 'Choose scene background', '', 'Images (*.png *.jpg *.jpeg *.webp)')
+        if path:
+            self.stage.background_image = path
+            self.stage.update()
 
     def refresh_prop_list(self):
         if not hasattr(self, 'prop_list'): return
@@ -614,7 +650,8 @@ class Editor(QMainWindow):
         self.scene_poses[str(self.active_scene)] = {k: list(v) for k, v in self.stage.pose.items()}
         self.scene_objects[str(self.active_scene)] = [dict(obj) for obj in self.stage.objects]
         self.scene_backgrounds[str(self.active_scene)] = self.stage.background
-        data = {"format": "what-if-studio", "version": 2, "fps": 24, "frame_count": 240, "active_scene": self.active_scene, "pose": self.stage.pose, "objects": self.stage.objects, "scenes": {k: {"keys": v, "pose": self.scene_poses.get(k, DEFAULT), "objects": self.scene_objects.get(k, []), "background": self.scene_backgrounds.get(k, "#263448")} for k, v in self.scene_keys.items()}}
+        self.scene_background_images[str(self.active_scene)] = self.stage.background_image
+        data = {"format": "what-if-studio", "version": 2, "fps": 24, "frame_count": 240, "active_scene": self.active_scene, "pose": self.stage.pose, "objects": self.stage.objects, "scenes": {k: {"keys": v, "pose": self.scene_poses.get(k, DEFAULT), "objects": self.scene_objects.get(k, []), "background": self.scene_backgrounds.get(k, "#263448"), "background_image": self.scene_background_images.get(k, "")} for k, v in self.scene_keys.items()}}
         try:
             Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
             self.save_state.setText("●  PROJECT SAVED")
@@ -659,9 +696,10 @@ class Editor(QMainWindow):
             allowed_props = {"sofa", "chair", "table", "bed", "lamp", "plant", "tree", "door", "window"}
             self.scene_objects = {}
             self.scene_backgrounds = {str(scene): payload.get('background', '#263448') for scene, payload in raw_scenes.items() if isinstance(payload, dict)}
+            self.scene_background_images = {str(scene): payload.get('background_image', '') for scene, payload in raw_scenes.items() if isinstance(payload, dict)}
             for scene, payload in raw_scenes.items():
                 props = payload.get("objects", []) if isinstance(payload, dict) else []
-                if not isinstance(props, list) or any(not isinstance(obj, dict) or obj.get("kind") not in allowed_props or not all(isinstance(obj.get(k), (int, float)) for k in ("x", "y")) for obj in props):
+                if not isinstance(props, list) or any(not isinstance(obj, dict) or obj.get("kind") not in allowed_props | {"image"} or (obj.get("kind") == "image" and not isinstance(obj.get("path"), str)) or not all(isinstance(obj.get(k), (int, float)) for k in ("x", "y")) for obj in props):
                     raise ValueError("Invalid scene furniture data")
                 self.scene_objects[str(scene)] = [dict(obj) for obj in props]
             self.active_scene = active
@@ -670,6 +708,7 @@ class Editor(QMainWindow):
             self.stage.pose = {k: list(v) for k, v in self.scene_poses.get(str(active), pose).items()}
             self.stage.objects = [dict(obj) for obj in self.scene_objects.get(str(active), data.get("objects", []))]
             self.stage.background = self.scene_backgrounds.get(str(active), '#263448')
+            self.stage.background_image = self.scene_background_images.get(str(active), '')
             if hasattr(self, 'background_choice'):
                 bg_index = self.background_choice.findData(self.stage.background)
                 self.background_choice.setCurrentIndex(max(0, bg_index))
