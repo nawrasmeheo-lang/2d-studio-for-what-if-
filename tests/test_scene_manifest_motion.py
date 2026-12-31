@@ -14,9 +14,20 @@ class SceneMotionManifestTests(unittest.TestCase):
             event=scene.actors[0].motion[0]
             self.assertEqual(event.name,"walk")
             self.assertEqual(event.travel,20)
+    def test_face_events_are_loaded_from_scene_manifest(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            (root/"env.json").write_text(json.dumps({"version":1,"size":[100,100],"layers":[],"anchors":{"floor":[50,80]}}),encoding="utf-8")
+            (root/"scene.json").write_text(json.dumps({"version":1,"environment":"env.json","duration":2,"actors":[{"id":"hero","asset":"hero.json","anchor":"floor","face_events":[{"start":0.2,"end":1.5,"expression":"happy","priority":2}]}]}),encoding="utf-8")
+            event=load_scene(root/"scene.json").actors[0].face_events[0]
+            self.assertEqual(event.expression,"happy")
+            self.assertEqual(event.priority,2)
+
     def test_no_motion_defaults_empty(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)
             (root/"env.json").write_text(json.dumps({"version":1,"size":[10,10],"layers":[],"anchors":{"floor":[5,8]}}),encoding="utf-8")
             (root/"scene.json").write_text(json.dumps({"version":1,"environment":"env.json","duration":1,"actors":[{"id":"hero","asset":"hero.json","anchor":"floor"}]}),encoding="utf-8")
-            self.assertEqual(load_scene(root/"scene.json").actors[0].motion,())
+            actor=load_scene(root/"scene.json").actors[0]
+            self.assertEqual(actor.motion,())
+            self.assertEqual(actor.face_events,())
