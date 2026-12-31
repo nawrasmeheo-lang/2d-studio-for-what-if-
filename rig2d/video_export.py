@@ -21,7 +21,7 @@ def iter_scene_frames(session,duration,fps,camera_at,viewport,plan_at=None,quali
         frame=session.frame(t,camera,viewport,plan,quality,safe,background)
         yield frame.convert("RGB")
 
-def export_session_mp4(session,output,duration,fps,camera_at,viewport,plan_at=None,dialogue=(),music=None,quality=2,safe=True):
+def export_session_mp4(session,output,duration,fps,camera_at,viewport,plan_at=None,dialogue=(),music=None,quality=4,safe=True):
     ffmpeg=shutil.which("ffmpeg")
     if not ffmpeg: raise RuntimeError("FFmpeg is required on PATH")
     w,h=viewport
