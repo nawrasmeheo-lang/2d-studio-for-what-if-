@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from rig2d.dialogue_audio import synthesize_manifest_dialogue, _default_voice_id
+from rig2d.viseme_alignment import VISEME_SHAPES
 
 
 class DialogueAudioTests(unittest.TestCase):
@@ -19,7 +20,7 @@ class DialogueAudioTests(unittest.TestCase):
             manifest = root / "scene.json"
             manifest.write_text(json.dumps({
                 "duration": 4,
-                "actors": [{"id": "ari_1", "face_events": []}],
+                "actors": [{"id": "ari_1", "character_name": "Ari", "face_events": []}],
                 "metadata": {
                     "dialogue": [{"character": "Ari", "lines": [
                         {"text": "Hello!", "start": 1.25, "end": 2.5}
@@ -36,8 +37,16 @@ class DialogueAudioTests(unittest.TestCase):
                 self.assertEqual(kwargs["provider"], "gemini")
                 self.assertEqual(kwargs["voice"], "Kore")
                 return Path(output)
+            def fake_normalise(src, dst):
+                import wave
+                with wave.open(str(dst), "wb") as wav:
+                    wav.setnchannels(1)
+                    wav.setsampwidth(2)
+                    wav.setframerate(100)
+                    wav.writeframes(b"\x00\x00" * 200)
+                return dst
             with patch("rig2d.dialogue_audio.generate_speech", side_effect=fake_generate), \
-                 patch("rig2d.dialogue_audio._normalise_wav", side_effect=lambda src, dst: dst.write_bytes(b"wav") or dst), \
+                 patch("rig2d.dialogue_audio._normalise_wav", side_effect=fake_normalise), \
                  patch("rig2d.dialogue_audio._merge_cues", return_value=[
                      {"start": 1.0, "end": 1.5, "expression": "talking", "priority": 5}
                  ]):
@@ -47,6 +56,11 @@ class DialogueAudioTests(unittest.TestCase):
             self.assertEqual(tracks[0][1], 9.25)
             saved = json.loads(manifest.read_text(encoding="utf-8"))
             self.assertEqual(saved["actors"][0]["face_events"][0]["expression"], "talking")
+            visemes = saved["actors"][0]["phonemes"]
+            self.assertGreater(len(visemes), 3)
+            self.assertEqual(visemes[0]["start"], 9.25)
+            self.assertEqual(visemes[-1]["end"], 11.25)
+            self.assertTrue(all(v["shape"] in VISEME_SHAPES for v in visemes))
 
     def test_locked_provider_conflict_is_rejected(self):
         with tempfile.TemporaryDirectory() as folder:
