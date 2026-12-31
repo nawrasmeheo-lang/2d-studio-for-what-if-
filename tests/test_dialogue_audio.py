@@ -1,0 +1,64 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from rig2d.dialogue_audio import synthesize_manifest_dialogue
+
+
+class DialogueAudioTests(unittest.TestCase):
+    def test_per_character_voice_and_timed_audio_tracks(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            manifest = root / "scene.json"
+            manifest.write_text(json.dumps({
+                "duration": 4,
+                "actors": [{"id": "ari_1", "face_events": []}],
+                "metadata": {
+                    "dialogue": [{"character": "Ari", "lines": [
+                        {"text": "Hello!", "start": 1.25, "end": 2.5}
+                    ]}],
+                    "character_identities": {"Ari": {"voice": {
+                        "provider": "gemini", "voice_id": "Kore",
+                        "language": "English", "style": "warm natural"
+                    }}}
+                }
+            }), encoding="utf-8")
+            def fake_generate(text, output, **kwargs):
+                Path(output).write_bytes(b"fake audio")
+                self.assertEqual(text, "Hello!")
+                self.assertEqual(kwargs["provider"], "gemini")
+                self.assertEqual(kwargs["voice"], "Kore")
+                return Path(output)
+            with patch("rig2d.dialogue_audio.generate_speech", side_effect=fake_generate), \
+                 patch("rig2d.dialogue_audio._normalise_wav", side_effect=lambda src, dst: dst.write_bytes(b"wav") or dst), \
+                 patch("rig2d.dialogue_audio._merge_cues", return_value=[
+                     {"start": 1.0, "end": 1.5, "expression": "talking", "priority": 5}
+                 ]):
+                tracks = synthesize_manifest_dialogue(
+                    manifest, root / "audio", provider_mode="both", shot_offset=8.0)
+            self.assertEqual(len(tracks), 1)
+            self.assertEqual(tracks[0][1], 9.25)
+            saved = json.loads(manifest.read_text(encoding="utf-8"))
+            self.assertEqual(saved["actors"][0]["face_events"][0]["expression"], "talking")
+
+    def test_locked_provider_conflict_is_rejected(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            manifest = root / "scene.json"
+            manifest.write_text(json.dumps({
+                "actors": [{"id": "ari_1", "face_events": []}],
+                "metadata": {
+                    "dialogue": [{"character": "Ari", "lines": [{"text": "Hi", "start": 0, "end": 1}]}],
+                    "character_identities": {"Ari": {"voice": {
+                        "provider": "gemini", "voice_id": "Kore"
+                    }}}
+                }
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "voice provider lock"):
+                synthesize_manifest_dialogue(manifest, root / "audio", provider_mode="openai")
+
+
+if __name__ == "__main__":
+    unittest.main()
