@@ -12,13 +12,28 @@ class Character:
         self.rig = rig
         self.parts = tuple(parts)
 
-    def render(self, pose, size, quality=2, safe=False):
-        return render_scene(self.parts, pose, size, quality, safe)
+    def _parts_for_expression(self, expression):
+        from .character_generation import EXPRESSIONS
+        if expression not in EXPRESSIONS:
+            raise ValueError("unknown facial expression: " + str(expression))
+        variant_features = {
+            part.face_feature for part in self.parts
+            if part.expression == expression and part.face_feature
+        }
+        return tuple(
+            part for part in self.parts
+            if part.expression == expression
+            or (part.expression is None and part.face_feature not in variant_features)
+        )
 
-    def render_motion(self, t, size, events=(), cues=(), poses=None, quality=2, safe=True):
+    def render(self, pose, size, quality=2, safe=False, expression="neutral"):
+        return render_scene(self._parts_for_expression(expression), pose, size, quality, safe)
+
+    def render_motion(self, t, size, events=(), cues=(), poses=None, quality=2,
+                      safe=True, expression="neutral"):
         from .motion_controller import MotionController
         pose = MotionController(self.rig, poses).sample(t, events, cues)
-        return self.render(pose, size, quality, safe)
+        return self.render(pose, size, quality, safe, expression)
 
 
 def load_character(path):
@@ -69,5 +84,14 @@ def load_character(path):
         z = p.get("z", 0)
         if not isinstance(z, int):
             raise ValueError("z must be integer")
-        parts.append(Part(image, skin, rig, z, p.get("visible", True), opacity))
+        expression = p.get("expression")
+        face_feature = p.get("face_feature")
+        if (expression is None) != (face_feature is None):
+            raise ValueError("expression and face_feature must be supplied together")
+        if expression is not None:
+            from .character_generation import EXPRESSIONS, FACE_FEATURES
+            if expression not in EXPRESSIONS or face_feature not in FACE_FEATURES:
+                raise ValueError("invalid face expression layer metadata")
+        parts.append(Part(image, skin, rig, z, p.get("visible", True), opacity,
+                          name, expression, face_feature))
     return Character(rig, sorted(parts, key=lambda part: part.z))
