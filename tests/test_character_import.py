@@ -160,5 +160,35 @@ class CharacterImportTests(unittest.TestCase):
                 import_character_package(root, Path(directory) / "c.json")
 
 
+    def test_expression_variants_switch_rendered_face_layers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "package"
+            root.mkdir()
+            self.make_package(root)
+            manifest_path = root / "character_manifest.json"
+            manifest = json.loads(manifest_path.read_text())
+            base = Image.new("RGBA", (64, 96), (0, 0, 0, 0))
+            ImageDraw.Draw(base).ellipse((25, 30, 38, 40), fill=(20, 20, 20, 255))
+            base.save(root / "eyes.png")
+            happy = Image.new("RGBA", (64, 96), (0, 0, 0, 0))
+            ImageDraw.Draw(happy).rectangle((25, 30, 38, 40), fill=(20, 220, 20, 255))
+            happy.save(root / "eyes_happy.png")
+            manifest["files"]["layer:eyes"] = "eyes.png"
+            manifest["files"]["layer:eyes_happy"] = "eyes_happy.png"
+            manifest_path.write_text(json.dumps(manifest))
+            output = import_character_package(root, Path(directory) / "actor" / "character.json")
+            data = json.loads(output.read_text())
+            variant = next(part for part in data["parts"] if part["name"] == "eyes_happy")
+            self.assertEqual(variant["expression"], "happy")
+            self.assertEqual(variant["face_feature"], "eyes")
+            actor = load_character(output)
+            neutral = actor.render({}, (64, 96), quality=1, expression="neutral")
+            happy_frame = actor.render({}, (64, 96), quality=1, expression="happy")
+            self.assertNotEqual(neutral.getpixel((30, 35)), happy_frame.getpixel((30, 35)))
+            self.assertEqual(actor.render_motion(0.2, (64, 96), expression="happy").size, (64, 96))
+            with self.assertRaisesRegex(ValueError, "unknown facial expression"):
+                actor.render({}, (64, 96), expression="confused")
+
+
 if __name__ == "__main__":
     unittest.main()
