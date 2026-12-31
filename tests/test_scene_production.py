@@ -17,19 +17,14 @@ class Player:
 
 
 class MultiActorPlayer:
-    class Part:
-        texture = Image.new("RGBA", (100, 80))
-
-    class Rig:
-        bind = {"root": (1, 0, 50, 0, 1, 60, 0, 0, 1)}
-
-    class Character:
-        parts = (Part(),)
-        rig = Rig()
-
-    character = Character()
-
     def __init__(self, color):
+        part = type("Part", (), {"texture": Image.new("RGBA", (100, 80))})()
+        rig = type("Rig", (), {
+            "bind": {"root": (1, 0, 50, 0, 1, 60, 0, 0, 1)}
+        })()
+        self.character = type("Character", (), {
+            "parts": (part,), "rig": rig
+        })()
         self.color = color
         self.requested_size = None
 
