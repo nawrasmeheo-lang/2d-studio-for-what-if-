@@ -79,3 +79,18 @@ python produce_story.py story.txt --environment assets/environment.json --charac
 ### AI storyboard expansion for a 30-minute film
 
 When a target runtime is selected, the long-form director calculates the minimum number of distinct story shots (one shot per maximum 12 seconds) and asks the selected AI provider to create them in batches of at most 20. Each batch receives continuity notes from the preceding batch. The planner validates the exact shot count, permitted locations/actions/expressions, normalized character positions, and speech timing before scene manifests are written. A 30-minute target therefore requests at least 150 individually planned beats rather than stretching a handful of scenes. The current storyboard actor schema is still single-hero; multi-character dialogue blocking is a remaining production feature.
+
+
+### Multi-character film scenes
+
+The AI storyboard director can now place 1–8 named characters in a single shot. Each character has an independent action, facial expression, normalized screen position, and timed speech-level events. Scene manifests include a separate character asset, motion track, and face track for each actor. In the desktop AI export panel, select a character roster JSON file mapping the names used by the story director to asset paths relative to the selected environment folder. Example:
+
+```json
+{
+  "Ari": "characters/ari/character.json",
+  "Mira": "characters/mira/character.json",
+  "Dragon": "characters/dragon/character.json"
+}
+```
+
+Keep the default Character asset field set to a valid hero asset for compatibility with the current exporter. Every additional AI-generated character name must have a matching entry in the roster. Dialogue timing is preserved per character in each scene manifest; automatic per-character voice casting and lip-sync remain future work.
