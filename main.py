@@ -31,6 +31,7 @@ class Stage(QWidget):
         super().__init__()
         self.pose = {k: v[:] for k, v in DEFAULT.items()}
         self.objects = []
+        self.tool = 'select'
         self.drag = None
         self.object_drag = None
         self.selected_prop = -1
@@ -118,6 +119,12 @@ class Stage(QWidget):
 
     def mousePressEvent(self, event):
         pos = event.position()
+        if self.tool == 'rig':
+            for key in self.pose:
+                if (self.origin(key) - pos).manhattanLength() < 24:
+                    self.drag = key
+                    return
+            return
         for index in range(len(self.objects) - 1, -1, -1):
             obj = self.objects[index]
             if abs(pos.x() - obj['x']) < 75 * obj.get('scale', 1) and abs(pos.y() - obj['y']) < 75 * obj.get('scale', 1):
@@ -207,9 +214,9 @@ class Editor(QMainWindow):
         layout.addLayout(header)
 
         toolbar = QHBoxLayout()
-        for title, action in [("Select", lambda: self.tool_status("Select tool")),
-                              ("Rig", lambda: self.tool_status("Rig tool")),
-                              ("Draw", lambda: self.tool_status("Draw tool")),
+        for title, action in [("Select", lambda: self.set_stage_tool("select")),
+                              ("Rig", lambda: self.set_stage_tool("rig")),
+                              ("Import image", self.import_prop_image),
                               ("◆ Keyframe", self.key),
                               ("▶ / Pause", self.play),
                               ("Open project", self.load),
@@ -287,6 +294,10 @@ class Editor(QMainWindow):
         layout.addWidget(timeline)
         self.statusBar().showMessage("Ready — select a scene or start animating")
     
+    def set_stage_tool(self, tool):
+        self.stage.tool = tool
+        self.statusBar().showMessage('Tool: ' + tool.title(), 2500)
+
     def tool_status(self, message):
         self.statusBar().showMessage(message, 2500)
 
@@ -413,6 +424,9 @@ class Editor(QMainWindow):
         box.addWidget(QLabel('Scene background'))
         box.addWidget(self.background_choice)
         parent.addWidget(group)
+        duplicate_btn = QPushButton('Duplicate selected')
+        duplicate_btn.clicked.connect(self.duplicate_selected_prop)
+        box.addWidget(duplicate_btn)
         self.stage.prop_selected.connect(self.sync_prop_controls)
         self.refresh_prop_list()
 
@@ -466,6 +480,17 @@ class Editor(QMainWindow):
             self.stage.objects[index], self.stage.objects[target] = self.stage.objects[target], self.stage.objects[index]
             self.stage.selected_prop = target
             self.refresh_prop_list(); self.stage.update()
+
+    def duplicate_selected_prop(self):
+        index = self.stage.selected_prop
+        if 0 <= index < len(self.stage.objects):
+            copied = dict(self.stage.objects[index])
+            copied['x'] = copied.get('x', 0) + 24
+            copied['y'] = copied.get('y', 0) + 24
+            self.stage.objects.insert(index + 1, copied)
+            self.stage.selected_prop = index + 1
+            self.sync_prop_controls(self.stage.selected_prop)
+            self.stage.update()
 
     def delete_selected_prop(self):
         index = self.stage.selected_prop
