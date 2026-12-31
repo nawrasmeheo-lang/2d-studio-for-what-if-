@@ -1,6 +1,7 @@
 """End-to-end offline story planning, shot rendering and MP4 assembly."""
 import argparse
 import json
+import math
 import shutil
 import subprocess
 import tempfile
@@ -10,15 +11,39 @@ from plan_story import plan_story
 from produce_scene import produce_manifest
 
 
+MAX_SHOT_SECONDS = 12.0
+
+
 def _concat_quote(path: Path) -> str:
     # FFmpeg concat-demuxer single-quote escaping.
-    value = path.resolve().as_posix().replace("'", "'\\''")
-    return "file '" + value + "'"
+    value = path.resolve().as_posix().replace("\\'", "\\'\\\\\\'\\'")
+    return "file \'" + value + "\'"
+
+
+def _retime_manifest(path: Path, duration: float) -> None:
+    """Stretch a planned shot to its allocated duration without changing event timing ratios."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    old_duration = float(data.get("duration", 0))
+    if old_duration <= 0 or duration <= 0:
+        raise ValueError("shot durations must be positive")
+    scale = duration / old_duration
+    data["duration"] = float(duration)
+    for actor in data.get("actors", []):
+        for key in ("motion", "face_events"):
+            for event in actor.get(key, []):
+                for field in ("start", "end"):
+                    if field in event:
+                        event[field] = round(float(event[field]) * scale, 4)
+    for keyframe in data.get("camera", []):
+        if "time" in keyframe:
+            keyframe["time"] = round(float(keyframe["time"]) * scale, 4)
+    data.setdefault("metadata", {})["duration_adjusted"] = True
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
 
 
 def produce_story(story_path, environment, character, output, fps=24,
                   viewport=(1280, 720), quality=2, seconds_per_scene=4.0,
-                  ai_provider=None, narration=None):
+                  ai_provider=None, narration=None, target_duration_seconds=None):
     story_path = Path(story_path).resolve()
     output = Path(output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -30,6 +55,21 @@ def produce_story(story_path, environment, character, output, fps=24,
         seconds_per_scene=seconds_per_scene,
         ai_provider=ai_provider,
     )
+    if not manifests:
+        raise ValueError("story planning produced no shots")
+    if target_duration_seconds is not None:
+        target = float(target_duration_seconds)
+        if target <= 0:
+            raise ValueError("target_duration_seconds must be positive")
+        shot_duration = target / len(manifests)
+        if shot_duration > MAX_SHOT_SECONDS:
+            required = math.ceil(target / MAX_SHOT_SECONDS)
+            raise ValueError(
+                f"Story produced {len(manifests)} shots; a {target:g}-second episode "
+                f"needs at least {required} story beats (maximum {MAX_SHOT_SECONDS:g} seconds per shot)."
+            )
+        for manifest_path in manifests:
+            _retime_manifest(Path(manifest_path), shot_duration)
     shot_paths = []
     for index, manifest in enumerate(manifests, start=1):
         shot = output.parent / (output.stem + f".shot-{index:03d}.mp4")
@@ -44,7 +84,7 @@ def produce_story(story_path, environment, character, output, fps=24,
         with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".txt",
                                          dir=output.parent, delete=False) as handle:
             list_path = Path(handle.name)
-            handle.write("\n".join(_concat_quote(path) for path in shot_paths) + "\n")
+            handle.write("\\n".join(_concat_quote(path) for path in shot_paths) + "\\n")
         try:
             subprocess.run(
                 [ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", str(list_path),
@@ -70,8 +110,11 @@ def produce_story(story_path, environment, character, output, fps=24,
             check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         )
         muxed.replace(output)
+    actual_duration = (float(target_duration_seconds) if target_duration_seconds is not None
+                       else len(manifests) * float(seconds_per_scene))
     return {"output": str(output), "shots": len(manifests),
-            "duration_seconds": len(manifests) * float(seconds_per_scene),
+            "duration_seconds": actual_duration,
+            "target_duration_seconds": target_duration_seconds,
             "narration": str(Path(narration).resolve()) if narration else None}
 
 
@@ -86,12 +129,15 @@ def main():
     parser.add_argument("--height", type=int, default=720)
     parser.add_argument("--quality", type=int, default=2)
     parser.add_argument("--seconds-per-scene", type=float, default=4.0)
+    parser.add_argument("--target-duration-minutes", type=float, help="Allocate a fixed runtime across planned shots; requires enough story beats")
     parser.add_argument("--ai-provider", choices=("openai", "gemini"), help="Use AI story direction")
     parser.add_argument("--narration", help="Optional narration audio file to mux into the episode")
     args = parser.parse_args()
+    target = args.target_duration_minutes * 60 if args.target_duration_minutes else None
     result = produce_story(args.story, args.environment, args.character,
                            args.output, args.fps, (args.width, args.height),
-                           args.quality, args.seconds_per_scene, args.ai_provider, args.narration)
+                           args.quality, args.seconds_per_scene, args.ai_provider,
+                           args.narration, target)
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
