@@ -4,11 +4,21 @@ on:
     branches: [main]
     paths:
       - "addons/pro-render/native/**"
+      - "addons/pro-render/addon.json"
+      - "rig2d/pro_render_backend.py"
+      - "rig2d/specialized_renderer.py"
+      - "tests/test_pro_render_backend.py"
+      - "tests/test_pro_render_native_windows.py"
       - ".github/workflows/pro-render-native.yml"
   pull_request:
     branches: [main]
     paths:
       - "addons/pro-render/native/**"
+      - "addons/pro-render/addon.json"
+      - "rig2d/pro_render_backend.py"
+      - "rig2d/specialized_renderer.py"
+      - "tests/test_pro_render_backend.py"
+      - "tests/test_pro_render_native_windows.py"
       - ".github/workflows/pro-render-native.yml"
   workflow_dispatch:
 
@@ -16,16 +26,28 @@ permissions:
   contents: read
 
 jobs:
-  windows-dx11-bootstrap:
+  windows-dx11:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
-      - name: Check formatting
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install build tools
+        run: python -m pip install --upgrade pip maturin Pillow
+      - name: Check Rust formatting
         working-directory: addons/pro-render/native
         run: cargo fmt --all -- --check
-      - name: Compile Direct2D and Direct3D 11 backend
+      - name: Compile Rust backend
         working-directory: addons/pro-render/native
         run: cargo check --all-targets
+      - name: Build Python extension wheel
+        run: maturin build --manifest-path addons/pro-render/native/Cargo.toml --release --out dist
+      - name: Install native extension
+        shell: bash
+        run: python -m pip install dist/*.whl
+      - name: Test native Direct2D pixel output
+        run: python -m unittest discover -s tests -p test_pro_render_native_windows.py
