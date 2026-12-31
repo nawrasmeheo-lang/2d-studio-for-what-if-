@@ -32,12 +32,13 @@ class LongFormDirectorTests(unittest.TestCase):
         item["actors"].append({
             "name": "Mira", "action": "idle", "expression": "angry",
             "start": [0.8, 0.8], "end": [0.8, 0.8],
-            "speech": [[1, 2, 0.7]],
+            "speech": [[1, 2, 0.7]], "dialogue": [{"text": "Wait!", "start": 1, "end": 2}],
         })
         generate.return_value = {"scenes": [item]}
         scenes = direct_story_with_ai("Ari meets Mira.", seconds=4, provider="openai")
         self.assertEqual([actor["name"] for actor in scenes[0]["actors"]], ["Ari", "Mira"])
         self.assertEqual(scenes[0]["actors"][1]["speech"], [[1, 2, 0.7]])
+        self.assertEqual(scenes[0]["actors"][1]["dialogue"][0]["text"], "Wait!")
 
     @patch("rig2d.ai_story_director.generate_json")
     def test_rejects_batch_with_wrong_number_of_shots(self, generate):
