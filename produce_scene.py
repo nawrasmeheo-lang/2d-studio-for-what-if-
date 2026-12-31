@@ -2,11 +2,11 @@
 import argparse
 import json
 from pathlib import Path
-from .scene_manifest import load_scene,safe_path
-from .environment_render import EnvironmentRenderer
-from .character import load_character
-from .playback import PerformancePlayer
-from .scene_production import produce_scene
+from rig2d.scene_manifest import load_scene,safe_path
+from rig2d.environment_render import EnvironmentRenderer
+from rig2d.character import load_character
+from rig2d.playback import PerformancePlayer
+from rig2d.scene_production import produce_scene
 
 def produce_manifest(scene_path,output,viewport=(640,360),fps=24,quality=2,safe=True,music=None):
     scene_path=Path(scene_path).resolve()
@@ -18,7 +18,7 @@ def produce_manifest(scene_path,output,viewport=(640,360),fps=24,quality=2,safe=
     players={}
     for actor in scene.actors:
         character_path=safe_path(root,actor.asset)
-        players[actor.id]=PerformancePlayer(load_character(character_path))
+        players[actor.id]=PerformancePlayer(load_character(character_path),events=actor.motion)
     return produce_scene(scene,renderer,players,output,viewport,fps,music=music,quality=quality,safe=safe)
 
 def main():
