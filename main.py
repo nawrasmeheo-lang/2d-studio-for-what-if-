@@ -426,6 +426,45 @@ class Editor(QMainWindow):
         self.stage.prop_selected.connect(self.sync_prop_controls)
         self.refresh_prop_list()
 
+        rig_group = QGroupBox('LOCAL BONE RIG — Joint controls')
+        rig_box = QVBoxLayout(rig_group)
+        rig_note = QLabel('حرّك العظام محلياً: اختر المفصل وعدّل موضعه وزاويته، ثم أضف Keyframe.')
+        rig_note.setWordWrap(True)
+        rig_box.addWidget(rig_note)
+        self.rig_joint = QComboBox()
+        self.rig_joint.addItems(list(DEFAULT.keys()))
+        self.rig_joint.currentTextChanged.connect(self.sync_rig_controls)
+        rig_box.addWidget(QLabel('Bone / joint'))
+        rig_box.addWidget(self.rig_joint)
+        self.rig_x = QSlider(Qt.Orientation.Horizontal)
+        self.rig_x.setRange(-180, 180)
+        self.rig_y = QSlider(Qt.Orientation.Horizontal)
+        self.rig_y.setRange(-180, 180)
+        self.rig_angle = QSlider(Qt.Orientation.Horizontal)
+        self.rig_angle.setRange(-180, 180)
+        for label, slider in [('Position X', self.rig_x), ('Position Y', self.rig_y), ('Rotation', self.rig_angle)]:
+            rig_box.addWidget(QLabel(label))
+            rig_box.addWidget(slider)
+        self.rig_x.valueChanged.connect(lambda value: self.update_rig_joint(0, value))
+        self.rig_y.valueChanged.connect(lambda value: self.update_rig_joint(1, value))
+        self.rig_angle.valueChanged.connect(lambda value: self.update_rig_joint(2, value))
+        parent.addWidget(rig_group)
+        self.sync_rig_controls()
+
+    def sync_rig_controls(self, *_):
+        if not hasattr(self, 'rig_joint'):
+            return
+        values = self.stage.pose[self.rig_joint.currentText()]
+        for slider, value in zip((self.rig_x, self.rig_y, self.rig_angle), values):
+            slider.blockSignals(True)
+            slider.setValue(round(value))
+            slider.blockSignals(False)
+
+    def update_rig_joint(self, axis, value):
+        joint = self.rig_joint.currentText()
+        self.stage.pose[joint][axis] = value
+        self.stage.update()
+
     def import_prop_image(self):
         path, _ = QFileDialog.getOpenFileName(self, 'Import scene object image', '', 'Images (*.png *.jpg *.jpeg *.webp)')
         if path: self.stage.add_image_prop(path)
@@ -655,6 +694,7 @@ class Editor(QMainWindow):
                     values.append(va[axis] + delta * t)
                 self.stage.pose[joint] = values
         self.stage.update()
+        self.sync_rig_controls()
         self.status.setText(f"Frame {f} / {self.frame_count}  ·  {len(frames)} keyframes")
         self.frame_label.setText(f"{(f // self.fps) // 60:02d}:{(f // self.fps) % 60:02d}:{f % self.fps:02d}")
     def play(self):
