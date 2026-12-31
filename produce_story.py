@@ -107,7 +107,8 @@ def produce_story(story_path, environment, character, output, fps=24,
         subprocess.run(
             [ffmpeg, "-y", "-i", str(output), "-i", str(narration_path),
              "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
-             "-c:a", "aac", "-shortest", str(muxed)],
+             "-c:a", "aac", "-t", str(target_duration_seconds if target_duration_seconds is not None else len(manifests) * float(seconds_per_scene)),
+             str(muxed)],
             check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         )
         muxed.replace(output)
