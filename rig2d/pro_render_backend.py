@@ -8,6 +8,7 @@ except ImportError:
     _native_backend_info = None
     _native_probe_hardware = None
     _native_render_rgba = None
+_native_error = None
 
 
 def backend_status():
@@ -32,7 +33,7 @@ def backend_status():
         "native_module_loaded": True,
         "native_primitives_available": bool(available and _native_render_rgba),
         "scene_frame_path": "python-cpu",
-        "detail": detail,
+        "detail": _native_error or detail,
     }
 
 
@@ -72,11 +73,14 @@ def render_primitives(width, height, commands):
         normalized.append((kind, x, y, w, h, tuple(color)))
         native_commands.append((kind_ids[kind], x, y, w, h, *color))
 
-    if _native_render_rgba is not None and _native_probe_hardware is not None:
-        available, _ = _native_probe_hardware()
-        if available:
+    global _native_error
+    if _native_render_rgba is not None:
+        try:
             pixels, _backend = _native_render_rgba(width, height, native_commands)
+            _native_error = None
             return Image.frombytes("RGBA", (width, height), bytes(pixels))
+        except RuntimeError as error:
+            _native_error = str(error)
 
     image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
