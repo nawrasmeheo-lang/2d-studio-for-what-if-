@@ -11,6 +11,6 @@ def soft_shadow_mask(viewport,camera,light,occluders,opacity=180,feather=8.):
 def cast_soft_shadows(frame,camera,light,occluders,opacity=180,feather=8.):
     rgba=frame.convert("RGBA")
     mask=soft_shadow_mask(rgba.size,camera,light,occluders,opacity,feather)
-    rgb=ImageChops.multiply(rgba.convert("RGB"),ImageChops.invert(mask))
+    rgb=ImageChops.multiply(rgba.convert("RGB"),ImageChops.invert(mask).convert("RGB"))
     rgb.putalpha(rgba.getchannel("A"))
     return rgb
