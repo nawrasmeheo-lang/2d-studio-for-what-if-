@@ -9,6 +9,8 @@ from pathlib import Path
 
 from plan_story import plan_story
 from produce_scene import produce_manifest
+from rig2d.dialogue_audio import synthesize_manifest_dialogue
+from rig2d.audio_engine_bridge import mux_audio_track
 
 
 MAX_SHOT_SECONDS = 12.0
@@ -43,7 +45,7 @@ def _retime_manifest(path: Path, duration: float) -> None:
 
 def produce_story(story_path, environment, character, output, fps=24,
                   viewport=(1280, 720), quality=2, seconds_per_scene=4.0,
-                  ai_provider=None, narration=None, target_duration_seconds=None, character_assets=None):
+                  ai_provider=None, narration=None, target_duration_seconds=None, character_assets=None, tts_provider='both'):
     story_path = Path(story_path).resolve()
     output = Path(output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -73,7 +75,16 @@ def produce_story(story_path, environment, character, output, fps=24,
         for manifest_path in manifests:
             _retime_manifest(Path(manifest_path), shot_duration)
     shot_paths = []
+    dialogue_tracks = []
+    shot_offset = 0.0
+    dialogue_dir = output.with_name(output.stem + ".dialogue")
     for index, manifest in enumerate(manifests, start=1):
+        scene_data = json.loads(Path(manifest).read_text(encoding="utf-8"))
+        shot_length = float(scene_data.get("duration", seconds_per_scene))
+        dialogue_tracks.extend(synthesize_manifest_dialogue(
+            manifest, dialogue_dir, provider_mode=tts_provider,
+            shot_offset=shot_offset, fps=fps))
+        shot_offset += shot_length
         shot = output.parent / (output.stem + f".shot-{index:03d}.mp4")
         produce_manifest(manifest, shot, viewport, fps, quality)
         shot_paths.append(shot)
@@ -97,28 +108,23 @@ def produce_story(story_path, environment, character, output, fps=24,
             list_path.unlink(missing_ok=True)
             for path in shot_paths:
                 path.unlink(missing_ok=True)
+    audio_tracks = list(dialogue_tracks)
     if narration:
         narration_path = Path(narration).resolve()
         if not narration_path.is_file():
             raise FileNotFoundError(f"narration audio not found: {narration_path}")
-        ffmpeg = shutil.which("ffmpeg")
-        if not ffmpeg:
-            raise RuntimeError("FFmpeg is required to mix narration into the episode")
+        audio_tracks.append((narration_path, 0.0))
+    if audio_tracks:
         muxed = output.with_name(output.stem + ".with-audio" + output.suffix)
-        subprocess.run(
-            [ffmpeg, "-y", "-i", str(output), "-i", str(narration_path),
-             "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
-             "-c:a", "aac", "-t", str(target_duration_seconds if target_duration_seconds is not None else len(manifests) * float(seconds_per_scene)),
-             str(muxed)],
-            check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        )
+        mux_audio_track(output, muxed, shot_offset, audio_tracks)
         muxed.replace(output)
     actual_duration = (float(target_duration_seconds) if target_duration_seconds is not None
                        else len(manifests) * float(seconds_per_scene))
     return {"output": str(output), "shots": len(manifests),
             "duration_seconds": actual_duration,
             "target_duration_seconds": target_duration_seconds,
-            "narration": str(Path(narration).resolve()) if narration else None}
+            "narration": str(Path(narration).resolve()) if narration else None,
+            "dialogue_lines": len(dialogue_tracks), "tts_provider_mode": tts_provider}
 
 
 def main():
@@ -135,14 +141,15 @@ def main():
     parser.add_argument("--seconds-per-scene", type=float, default=4.0)
     parser.add_argument("--target-duration-minutes", type=float, help="Allocate a fixed runtime across planned shots; requires enough story beats")
     parser.add_argument("--ai-provider", choices=("openai", "gemini"), help="Use AI story direction")
-    parser.add_argument("--narration", help="Optional narration audio file to mux into the episode")
+    parser.add_argument("--narration", help="Optional narration audio file to mix into the episode")
+    parser.add_argument("--tts-provider", choices=("both", "openai", "gemini"), default="both", help="Dialogue voice provider mode; locked character voice providers take precedence in both mode")
     args = parser.parse_args()
     target = args.target_duration_minutes * 60 if args.target_duration_minutes else None
     character_assets = json.loads(Path(args.characters).read_text(encoding="utf-8")) if args.characters else None
     result = produce_story(args.story, args.environment, args.character,
                            args.output, args.fps, (args.width, args.height),
                            args.quality, args.seconds_per_scene, args.ai_provider,
-                           args.narration, target, character_assets)
+                           args.narration, target, character_assets, args.tts_provider)
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
