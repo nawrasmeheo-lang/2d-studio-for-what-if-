@@ -1,22 +1,43 @@
 # What If Studio 2D
-Experimental lightweight desktop animation editor for What If videos.
 
-## Prototype v0.1
-- PySide6 desktop canvas
-- Articulated primitive character
-- Mouse rotation
-- Keyframes and linear interpolation
-- 241-frame timeline and playback
-- JSON project save/load
+Lightweight, Python-first automatic 2D animation and scene production toolkit. No game engine is required. The desktop editor remains a prototype; the reusable animation and rendering systems live in `rig2d/`.
 
-## Run
-Python 3.10+
+## Core systems
+
+- Hierarchical 2D character rigs, mesh skinning, automatic mesh generation and inverse kinematics.
+- Procedural locomotion, foot contact, secondary motion and pose playback.
+- Data-driven environment manifests, parallax layers and camera keyframes.
+- Depth-sorted scene composition, ambient and point lighting, color grading, hard/soft shadows.
+- Deterministic fog and weather particles.
+- Addon registry, lifecycle and capability services.
+- Streaming MP4 export through FFmpeg with optional dialogue/music mixing.
+
+## Run the desktop prototype
+
+Python 3.10+:
 ```bash
 python -m pip install -r requirements.txt
 python main.py
 ```
 
-## Roadmap
-PNG rigs, parent-child transforms, audio, FFmpeg export, Windows packaging and automated tests.
+## Produce a scene manifest
 
-Prototype code has not yet been runtime tested.
+Install FFmpeg and provide a version-1 scene JSON, environment manifest/assets and character manifests:
+```bash
+python produce_scene.py path/to/scene.json --output output/episode.mp4 --fps 24 --width 640 --height 360
+```
+
+The scene manifest references an environment JSON. The environment JSON references background image layers. Each scene actor references a Rig2D character manifest and an environment anchor. See [unified scene production](docs/unified_scene_production.md) for the API and current constraints.
+
+## Tests
+
+```bash
+python -m pip install -r requirements.txt pytest
+python -m pytest -q
+```
+
+GitHub Actions runs tests only. Automatic EXE packaging is intentionally paused; no executable build is part of the current workflow.
+
+## Current status
+
+The renderer and production adapter are under active integration. The full suite must pass and a representative scene must be rendered and visually inspected before this project can be called production-ready. Lighting and shadowing are currently 2D approximations, not physically accurate global illumination.
