@@ -49,7 +49,8 @@ class Stage(QWidget):
 
 class Editor(QMainWindow):
     def __init__(self):
-        super().__init__(); self.setWindowTitle("What If Studio 2D"); self.resize(1180,820); self.keys={}
+        super().__init__(); self.setWindowTitle("What If Studio 2D"); self.resize(1280,860); self.keys={}
+        self.setStyleSheet("QMainWindow, QWidget { background: #101722; color: #e8eef7; font-size: 13px; } QGroupBox { border: 1px solid #2b3a4d; border-radius: 10px; margin-top: 12px; padding: 12px; font-weight: 600; } QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 6px; color: #73d5ff; } QPushButton { background: #24364b; color: #f3f7fb; border: 1px solid #3a526c; border-radius: 7px; padding: 8px 12px; } QPushButton:hover { background: #31516c; border-color: #73d5ff; } QLineEdit, QTextEdit, QComboBox { background: #182332; color: #f3f7fb; border: 1px solid #34465c; border-radius: 6px; padding: 7px; } QSlider::groove:horizontal { height: 6px; background: #34465c; border-radius: 3px; } QSlider::handle:horizontal { background: #73d5ff; width: 14px; margin: -5px 0; border-radius: 7px; } QScrollArea { border: none; }")
         self.timer=QTimer(self); self.timer.timeout.connect(self.tick)
         root=QWidget(); self.setCentralWidget(root); layout=QVBoxLayout(root)
         splitter=QSplitter(Qt.Orientation.Vertical); layout.addWidget(splitter,1)
@@ -108,8 +109,13 @@ class Editor(QMainWindow):
         self._ai_worker.finished.connect(self._ai_thread.quit)
         self._ai_worker.failed.connect(self._ai_thread.quit)
         self._ai_thread.finished.connect(self._ai_worker.deleteLater)
+        self._ai_thread.finished.connect(self._ai_thread_finished)
         self._ai_thread.finished.connect(self._ai_thread.deleteLater)
         self._ai_thread.start()
+
+    def _ai_thread_finished(self):
+        self._ai_thread = None
+        self._ai_worker = None
 
     def _ai_done(self, result):
         self.ai_status.setText("اكتملت العملية.")
