@@ -4,6 +4,7 @@ from pathlib import Path
 from .environment_manifest import load_environment
 from .scene_schema import Actor,CameraKey,Scene
 from .motion_controller import MotionEvent
+from .face_animation import ExpressionEvent
 
 def safe_path(root,value):
     root=Path(root).resolve()
@@ -22,7 +23,9 @@ def load_scene(path):
     for item in data.get("actors",[]):
         target=safe_path(env_path.parent,item["asset"])
         motion=tuple(MotionEvent(**event) for event in item.get("motion",[]))
-        actors.append(Actor(item["id"],str(target.relative_to(env_path.parent)),item["anchor"],item.get("scale",1.),item.get("z",1.),motion))
+        face_events=tuple(ExpressionEvent(**event) for event in item.get("face_events",[]))
+        actors.append(Actor(item["id"],str(target.relative_to(env_path.parent)),item["anchor"],
+                            item.get("scale",1.),item.get("z",1.),motion,face_events))
     keys=tuple(CameraKey(k["time"],tuple(k["center"]),k.get("zoom",1.)) for k in data.get("camera",[]))
     metadata=data.get("metadata",{})
     if not isinstance(metadata,dict): raise ValueError("metadata must be object")
