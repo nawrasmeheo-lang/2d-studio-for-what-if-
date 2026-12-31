@@ -17,6 +17,10 @@ class FakeSession:
 
 
 class ProRenderTests(unittest.TestCase):
+    def test_default_profile_uses_maximum_quality(self):
+        self.assertEqual(RenderProfile().quality, 4)
+        self.assertEqual(SpecializedRenderEngine().report()["profile"]["quality"], 4)
+
     def test_render_one_frame_and_report(self):
         engine = SpecializedRenderEngine()
         session = FakeSession()
