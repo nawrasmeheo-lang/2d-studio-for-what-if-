@@ -64,7 +64,11 @@ class Editor(QMainWindow):
         imagebtn=QPushButton("Generate image asset"); imagebtn.clicked.connect(self.ai_image); form.addRow(imagebtn)
         self.voice_text=QLineEdit(); self.voice_text.setPlaceholderText("Text for narration / dialogue")
         form.addRow("Voice text",self.voice_text)
+        self.narration=QLineEdit(); narration_row=QHBoxLayout(); narration_row.addWidget(self.narration)
+        narration_btn=QPushButton("Browse"); narration_btn.clicked.connect(lambda:self.pick_file(self.narration,"Audio (*.mp3 *.wav)")); narration_row.addWidget(narration_btn)
+        form.addRow("Narration file for export (optional)",narration_row)
         voicebtn=QPushButton("Generate voice audio"); voicebtn.clicked.connect(self.ai_voice); form.addRow(voicebtn)
+        renderbtn=QPushButton("AI: Render complete episode"); renderbtn.clicked.connect(self.ai_render_episode); form.addRow(renderbtn)
         self.ai_status=QLabel("Keys: OPENAI_API_KEY and GEMINI_API_KEY are read from environment variables.")
         form.addRow(self.ai_status); parent.addWidget(group)
     def selected_provider(self): return self.provider.currentText()
@@ -96,6 +100,22 @@ class Editor(QMainWindow):
             path,_=QFileDialog.getSaveFileName(self,"Save generated image","output/ai_asset.png","PNG image (*.png)")
             if not path: return "Image generation cancelled"
             return generate_image(prompt,path,provider=self.selected_provider())
+        self.run_ai(work)
+    def ai_render_episode(self):
+        def work():
+            from produce_story import produce_story
+            env=Path(self.environment.text()).expanduser()
+            if not env.is_file(): raise ValueError("Select a valid environment manifest first")
+            if not self.character.text().strip(): raise ValueError("Enter a character JSON path relative to the environment folder")
+            if not self.story.toPlainText().strip(): raise ValueError("Enter a story first")
+            output,_=QFileDialog.getSaveFileName(self,"Export episode","output/episode.mp4","MP4 video (*.mp4)")
+            if not output: return "Episode export cancelled"
+            story_path=Path(output).with_suffix(".story.txt")
+            story_path.write_text(self.story.toPlainText(),encoding="utf-8")
+            narration=self.narration.text().strip() or None
+            result=produce_story(story_path,env,self.character.text().strip(),output,
+                                 ai_provider=self.selected_provider(),narration=narration)
+            return json.dumps(result,ensure_ascii=False,indent=2)
         self.run_ai(work)
     def ai_voice(self):
         def work():
