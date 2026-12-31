@@ -2,6 +2,9 @@ name: Build What If Studio Lightweight Source Bundle
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/offline-windows-bundle.yml'
 
 permissions:
   contents: read
