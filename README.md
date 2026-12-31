@@ -93,7 +93,7 @@ The AI storyboard director can now place 1–8 named characters in a single shot
 }
 ```
 
-Keep the default Character asset field set to a valid hero asset for compatibility with the current exporter. Every additional AI-generated character name must have a matching entry in the roster. Dialogue text and timing are preserved per character in each scene manifest, alongside speech-activity timing. Automatic per-character voice casting, generated dialogue audio, and lip-sync remain future work.
+Keep the default Character asset field set to a valid hero asset for compatibility with the current exporter. Every additional AI-generated character name must have a matching entry in the roster. Dialogue text and timing are preserved per character in each scene manifest, alongside speech-activity timing. Per-character voice casting and dialogue synthesis are integrated into the story exporter; see the dialogue audio section below.
 
 
 ### Locked character identity (visual + voice)
@@ -131,3 +131,51 @@ Use the resulting entry as the roster value (repeat for every character):
 ```
 
 The same locked visual fingerprint and voice casting are embedded in every generated scene manifest. If the character files change, planning stops until the owner deliberately creates a new lock. Legacy roster entries containing only an asset path remain supported but do not detect later visual changes. Voice profiles currently pin the intended provider and voice ID as production metadata; automatic per-character TTS generation, audio mixing, and lip-sync are not yet wired into the final MP4 exporter. A fixed voice ID helps consistency but cannot guarantee identical delivery across every generated line.
+
+
+## Multilingual character dialogue and lip cues
+
+The long-form exporter reads each actor's timed dialogue lines and its locked
+`character_identities[character].voice` profile, synthesizes one audio clip per
+line, normalizes clips to PCM WAV, and mixes them at their shot-relative start
+times into the final MP4. OpenAI and Gemini TTS are both supported. Set a
+character's `voice.provider` to `openai` or `gemini` and `voice.voice_id`
+to the provider's voice name. Optional `language` and `style` fields are
+preserved in the identity profile. In `--tts-provider both` mode, each
+character's locked provider wins; otherwise `AI_TTS_PROVIDER`, then
+`AI_PROVIDER`, then OpenAI is used.
+
+Example voice profile:
+
+```json
+{
+  "asset": "characters/ari/character.json",
+  "voice": {
+    "provider": "openai",
+    "voice_id": "alloy",
+    "language": "Arabic",
+    "style": "natural cinematic"
+  }
+}
+```
+
+The exporter also analyzes each generated WAV's amplitude envelope and adds
+`talking` face events to that actor's timeline. For the mouth to visibly change,
+the character package should include the optional `mouth_talking` face layer;
+without it, the character keeps its base mouth artwork. This is audio-activity
+lip cueing, not phoneme/viseme-level lip synchronization, so exact syllable
+shapes and consonant closures are not yet modeled. The OpenAI TTS adapter uses
+delivery instructions; Gemini currently uses its selected prebuilt voice without
+the same per-line style-instruction control.
+
+CLI:
+
+```bash
+python produce_story.py story.txt --environment assets/environment.json \
+  --character characters/hero/character.json --characters roster.json \
+  --ai-provider openai --tts-provider both --target-duration-minutes 30
+```
+
+TTS requires the relevant provider key in the process environment and FFmpeg
+on PATH. Generated line WAV/MP3 intermediates are stored in the episode's
+`<output-stem>.dialogue/` folder; do not commit generated audio or API keys.
