@@ -78,7 +78,7 @@ Output JSON only. No markdown or commentary."""
             for actor in actors:
                 if not isinstance(actor, dict):
                     raise ValueError(f"AI actor in shot {index} must be an object")
-                name = actor.get("name")
+                name = actor.get("name", "hero")
                 if not isinstance(name, str) or not name.strip() or len(name) > 48:
                     raise ValueError(f"AI actor in shot {index} needs a stable character name")
                 name = name.strip()
