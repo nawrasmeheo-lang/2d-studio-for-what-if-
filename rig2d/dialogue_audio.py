@@ -13,7 +13,9 @@ from audio_engine import speech_cues
 from .ai_audio import generate_speech
 
 
-""
+def _slug(value: str) -> str:
+    return re.sub(r"[^a-zA-Z0-9_-]+", "-", value.strip()).strip("-_").lower()[:32] or "story"
+
 
 def _default_voice_id(provider: str, character_name: str) -> str:
     voices = {
