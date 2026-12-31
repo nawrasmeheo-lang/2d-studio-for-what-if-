@@ -93,4 +93,4 @@ The AI storyboard director can now place 1–8 named characters in a single shot
 }
 ```
 
-Keep the default Character asset field set to a valid hero asset for compatibility with the current exporter. Every additional AI-generated character name must have a matching entry in the roster. Dialogue timing is preserved per character in each scene manifest; automatic per-character voice casting and lip-sync remain future work.
+Keep the default Character asset field set to a valid hero asset for compatibility with the current exporter. Every additional AI-generated character name must have a matching entry in the roster. Dialogue text and timing are preserved per character in each scene manifest, alongside speech-activity timing. Automatic per-character voice casting, generated dialogue audio, and lip-sync remain future work.
