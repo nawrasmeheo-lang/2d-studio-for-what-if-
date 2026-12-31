@@ -28,7 +28,7 @@ The offline story director can split an Arabic/English text story into sentence-
 python plan_story.py story.txt --environment assets/forest/environment.json --character hero/character.json
 ```
 
-This writes one version-1 scene manifest per sentence beside the selected environment manifest. Render each shot with `produce_scene.py`. See [story-to-scene adapter](docs/story_to_scene.md) for limitations and details.
+This writes one version-1 scene manifest per sentence beside the selected environment manifest. To render the shots and assemble one MP4 episode automatically, use `produce_story.py` with the same arguments and `--output output/episode.mp4`. See [story-to-scene adapter](docs/story_to_scene.md) for limitations and details.
 
 ## Produce a scene manifest
 
