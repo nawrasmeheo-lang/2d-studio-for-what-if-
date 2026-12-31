@@ -23,6 +23,8 @@ REQUIRED_LAYERS = (
     "shin_left", "foot_left", "thigh_right", "shin_right", "foot_right",
 )
 OPTIONAL_LAYERS = ("eyes", "eyebrows", "mouth", "hair_front")
+FACE_FEATURES = ("eyes", "eyebrows", "mouth")
+FACE_VARIANT_LAYERS = tuple(f"{feature}_{expression}" for expression in EXPRESSIONS for feature in FACE_FEATURES)
 
 
 @dataclass(frozen=True)
@@ -92,7 +94,7 @@ OUTPUT C — ANIMATION SOURCE PARTS:
 Create separate RGBA transparent PNG layers, all registered to the same
 canvas of {brief.canvas[0]}x{brief.canvas[1]} pixels and the same character
 coordinate system. Required parts: {", ".join(REQUIRED_LAYERS)}.
-When possible, also deliver separate optional face layers: {", ".join(OPTIONAL_LAYERS)}.
+When possible, also deliver separate optional face layers: {", ".join(OPTIONAL_LAYERS)}.\nFor facial animation, deliver eyes, eyebrows and mouth as separate RGBA\ntransparent layers for EVERY expression, named: {", ".join(FACE_VARIANT_LAYERS)}.\nEach variant must align exactly to the same canvas and head landmarks.
 Parts must have clean edges, sensible overlap at joints, and hidden overlap
 pixels under joints to prevent gaps during rotation. Do not bake shadows,
 background, or a floor into character layers.
@@ -131,14 +133,14 @@ def build_generation_request(brief: CharacterBrief, character_id: str) -> dict[s
         "required_expressions": list(EXPRESSIONS),
         "required_landmarks": list(REQUIRED_LANDMARKS),
         "required_layers": list(REQUIRED_LAYERS),
-        "optional_layers": list(OPTIONAL_LAYERS),
+        "optional_layers": list(OPTIONAL_LAYERS),\n        "face_variant_layers": list(FACE_VARIANT_LAYERS),
         "prompt": build_character_prompt(brief),
         "deliverables": {
             "model_sheet": "references/model_sheet.png",
             "expression_sheet": "references/expressions.png",
             "views": {view: f"references/views/{view}.png" for view in VIEWS},
             "layers": {name: f"layers/{name}.png" for name in REQUIRED_LAYERS},
-            "optional_layers": {name: f"layers/{name}.png" for name in OPTIONAL_LAYERS},
+            "optional_layers": {name: f"layers/{name}.png" for name in OPTIONAL_LAYERS},\n            "face_variant_layers": {name: f"layers/{name}.png" for name in FACE_VARIANT_LAYERS},
         },
         "notes": [
             "Reference images do not replace separate transparent layer files.",
