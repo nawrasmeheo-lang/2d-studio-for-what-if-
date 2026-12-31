@@ -3,7 +3,7 @@ import argparse
 import json
 from pathlib import Path
 
-from rig2d.character_generation import CharacterBrief, write_generation_request
+from rig2d.character_generation import CharacterBrief, write_generation_request, build_character_prompt
 from rig2d.ai_images import generate_image
 
 
@@ -24,7 +24,7 @@ def main():
     print(f"Generation request created: {result}")
     if args.generate_concept:
         image_path = Path(args.output) / "references" / "model_sheet.png"
-        generate_image(brief_prompt(brief), image_path, provider=args.provider)
+        generate_image(build_character_prompt(brief) + "\\nRender OUTPUT A as a single clean character model-sheet reference image.", image_path, provider=args.provider)
         print(f"Concept reference created: {image_path}")
 
 
