@@ -6,6 +6,7 @@ from .scene_schema import Actor,CameraKey,Scene
 from .motion_controller import MotionEvent
 
 def safe_path(root,value):
+    root=Path(root).resolve()
     if not isinstance(value,str) or not value: raise ValueError("asset path required")
     target=(root/value).resolve()
     if not target.is_relative_to(root): raise ValueError("asset escapes scene root")
@@ -20,7 +21,8 @@ def load_scene(path):
     actors=[]
     for item in data.get("actors",[]):
         target=safe_path(env_path.parent,item["asset"])
-        motion=tuple(MotionEvent(**event) for event in item.get("motion",[]))\n        actors.append(Actor(item["id"],str(target.relative_to(env_path.parent)),item["anchor"],item.get("scale",1.),item.get("z",1.),motion))
+        motion=tuple(MotionEvent(**event) for event in item.get("motion",[]))
+        actors.append(Actor(item["id"],str(target.relative_to(env_path.parent)),item["anchor"],item.get("scale",1.),item.get("z",1.),motion))
     keys=tuple(CameraKey(k["time"],tuple(k["center"]),k.get("zoom",1.)) for k in data.get("camera",[]))
     metadata=data.get("metadata",{})
     if not isinstance(metadata,dict): raise ValueError("metadata must be object")
