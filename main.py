@@ -127,6 +127,7 @@ class Editor(QMainWindow):
         self.keys = {}
         self.scene_keys = {}
         self.scene_poses = {}
+        self.scene_objects = {}
         self.active_scene = 0
         self.frame_count = 240
         self.fps = 24
@@ -263,9 +264,12 @@ class Editor(QMainWindow):
     def change_scene(self, index):
         self.scene_keys[str(self.active_scene)] = self.keys
         self.scene_poses[str(self.active_scene)] = {k: list(v) for k, v in self.stage.pose.items()}
+        self.scene_objects[str(self.active_scene)] = [dict(obj) for obj in self.stage.objects]
         self.active_scene = index
         self.keys = self.scene_keys.get(str(index), {})
         self.stage.pose = {k: list(v) for k, v in self.scene_poses.get(str(index), DEFAULT).items()}
+        self.stage.objects = [dict(obj) for obj in self.scene_objects.get(str(index), [])]
+        self.stage.update()
         self.slider.setValue(0)
         self.seek(0)
         self.statusBar().showMessage(f"Scene {index + 1} selected", 2500)
@@ -501,7 +505,8 @@ class Editor(QMainWindow):
         if not path: return
         self.scene_keys[str(self.active_scene)] = self.keys
         self.scene_poses[str(self.active_scene)] = {k: list(v) for k, v in self.stage.pose.items()}
-        data = {"format": "what-if-studio", "version": 2, "fps": 24, "frame_count": 240, "active_scene": self.active_scene, "pose": self.stage.pose, "objects": self.stage.objects, "scenes": {k: {"keys": v, "pose": self.scene_poses.get(k, DEFAULT)} for k, v in self.scene_keys.items()}}
+        self.scene_objects[str(self.active_scene)] = [dict(obj) for obj in self.stage.objects]
+        data = {"format": "what-if-studio", "version": 2, "fps": 24, "frame_count": 240, "active_scene": self.active_scene, "pose": self.stage.pose, "objects": self.stage.objects, "scenes": {k: {"keys": v, "pose": self.scene_poses.get(k, DEFAULT), "objects": self.scene_objects.get(k, [])} for k, v in self.scene_keys.items()}}
         try:
             Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
             self.save_state.setText("●  PROJECT SAVED")
@@ -543,10 +548,19 @@ class Editor(QMainWindow):
             self.scene_select.blockSignals(False)
             self.scene_keys = scenes
             self.scene_poses = {str(scene): payload.get("pose", DEFAULT) for scene, payload in raw_scenes.items() if isinstance(payload, dict)}
+            allowed_props = {"sofa", "chair", "table", "bed", "lamp", "plant", "tree", "door", "window"}
+            self.scene_objects = {}
+            for scene, payload in raw_scenes.items():
+                props = payload.get("objects", []) if isinstance(payload, dict) else []
+                if not isinstance(props, list) or any(not isinstance(obj, dict) or obj.get("kind") not in allowed_props or not all(isinstance(obj.get(k), (int, float)) for k in ("x", "y")) for obj in props):
+                    raise ValueError("Invalid scene furniture data")
+                self.scene_objects[str(scene)] = [dict(obj) for obj in props]
             self.active_scene = active
             self.keys = scenes.get(str(active), {})
             self._refresh_timeline_tracks()
             self.stage.pose = {k: list(v) for k, v in self.scene_poses.get(str(active), pose).items()}
+            self.stage.objects = [dict(obj) for obj in self.scene_objects.get(str(active), data.get("objects", []))]
+            self.stage.update()
             self.slider.setValue(0)
             self.seek(0)
             self.save_state.setText("●  PROJECT LOADED")
