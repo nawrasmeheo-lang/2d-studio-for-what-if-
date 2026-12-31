@@ -139,6 +139,6 @@ def synthesize_manifest_dialogue(manifest_path: str | Path, output_dir: str | Pa
             actor.setdefault("face_events", []).extend(
                 _merge_cues(wav_path, start, fps=fps))
             actor.setdefault("phonemes", []).extend(
-                align_text_to_visemes(text, absolute_start, _wav_duration(wav_path)))
+                align_text_to_visemes(text, start, _wav_duration(wav_path)))
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return tracks
