@@ -16,7 +16,7 @@ MAX_SHOT_SECONDS = 12.0
 
 def _concat_quote(path: Path) -> str:
     # FFmpeg concat-demuxer single-quote escaping.
-    value = path.resolve().as_posix().replace("\\'", "\\'\\\\\\'\\'")
+    value = path.resolve().as_posix().replace("'", "'\\''")
     return "file \'" + value + "\'"
 
 
@@ -38,7 +38,7 @@ def _retime_manifest(path: Path, duration: float) -> None:
         if "time" in keyframe:
             keyframe["time"] = round(float(keyframe["time"]) * scale, 4)
     data.setdefault("metadata", {})["duration_adjusted"] = True
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 def produce_story(story_path, environment, character, output, fps=24,
@@ -84,7 +84,7 @@ def produce_story(story_path, environment, character, output, fps=24,
         with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".txt",
                                          dir=output.parent, delete=False) as handle:
             list_path = Path(handle.name)
-            handle.write("\\n".join(_concat_quote(path) for path in shot_paths) + "\\n")
+            handle.write("\n".join(_concat_quote(path) for path in shot_paths) + "\n")
         try:
             subprocess.run(
                 [ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", str(list_path),
