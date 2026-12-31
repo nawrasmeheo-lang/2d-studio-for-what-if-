@@ -93,7 +93,7 @@ def build_humanoid_bones(width: int, height: int, landmarks: Mapping | None = No
 
 def _safe_package_file(root: Path, relative: str) -> Path:
     if not isinstance(relative, str) or not relative.strip() or "\\" in relative or ":" in relative:
-        raise ValueError("package paths must be safe POSIX-style relative paths")
+        raise ValueError("unsafe package path; use POSIX-style relative paths")
     posix = PurePosixPath(relative)
     if posix.is_absolute() or ".." in posix.parts:
         raise ValueError("unsafe relative path in character package")
