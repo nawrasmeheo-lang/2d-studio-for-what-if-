@@ -20,9 +20,9 @@ class PlaybackState:
         if self.chains is None:self.chains={}
 
 class PerformancePlayer:
-    def __init__(self,character,events=(),cues=(),poses=None,secondary_bones=("torso","head"),chain_bindings=(),wind=(0.,0.),gravity=(0.,30.),leg_bindings=()):
+    def __init__(self,character,events=(),cues=(),poses=None,secondary_bones=("torso","head"),chain_bindings=(),wind=(0.,0.),gravity=(0.,30.),leg_bindings=(),face_events=()):
         self.character=character
-        self.events=tuple(events);self.cues=tuple(cues)
+        self.events=tuple(events);self.cues=tuple(cues);self.face_events=tuple(face_events)
         self.controller=MotionController(character.rig,poses)
         self.secondary_bones=tuple(secondary_bones)
         self.secondary_rig=SecondaryRig(character.rig,chain_bindings)
@@ -60,7 +60,10 @@ class PerformancePlayer:
         self.state.angular=angular;self.state.chains=chains;self.state.feet=feet;self.state.time=t
         return pose
     def frame(self,t,size,quality=2,safe=True):
-        return self.cache.scene(self.character.parts,self.advance(t),size,quality,safe)
+        from .face_animation import sample_expression
+        expression = sample_expression(t, self.face_events)
+        parts = self.character._parts_for_expression(expression)
+        return self.cache.scene(parts,self.advance(t),size,quality,safe)
     def frames(self,duration,fps,size,quality=2,safe=True):
         if not isfinite(duration) or duration<=0 or not 1<=fps<=240:raise ValueError("invalid playback settings")
         self.reset()
