@@ -7,6 +7,7 @@ from PIL import Image, ImageDraw
 
 from rig2d.character import load_character
 from rig2d.face_animation import ExpressionEvent
+from rig2d.playback import PerformancePlayer
 from rig2d.character_import import (
     LANDMARKS, PART_BONES, build_humanoid_bones, default_landmarks,
     import_character_package,
@@ -190,6 +191,9 @@ class CharacterImportTests(unittest.TestCase):
                 0.2, (64, 96), face_events=(ExpressionEvent(0.1, 0.3, "happy"),)
             )
             self.assertEqual(timed.getpixel((30, 35)), happy_frame.getpixel((30, 35)))
+            player = PerformancePlayer(actor, face_events=(ExpressionEvent(0.1, 0.3, "happy"),))
+            playback_frame = player.frame(0.2, (64, 96), quality=1, safe=False)
+            self.assertEqual(playback_frame.getpixel((30, 35)), happy_frame.getpixel((30, 35)))
             with self.assertRaisesRegex(ValueError, "unknown facial expression"):
                 actor.render({}, (64, 96), expression="confused")
 
