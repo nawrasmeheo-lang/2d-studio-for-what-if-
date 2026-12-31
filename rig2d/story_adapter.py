@@ -11,6 +11,7 @@ import re
 from pathlib import Path
 
 from director import direct_story
+from .ai_story_director import direct_story_with_ai
 from .environment_manifest import load_environment
 
 
@@ -46,6 +47,7 @@ def plan_story(
     output_dir: str | Path | None = None,
     seconds_per_scene: float = 4.0,
     character_id: str = "hero",
+    ai_provider: str | None = None,
 ) -> list[Path]:
     """Create one validated scene manifest per sentence in a story.
 
@@ -60,7 +62,8 @@ def plan_story(
     if not isinstance(environment_manifests, dict) or not environment_manifests:
         raise ValueError("at least one environment manifest is required")
 
-    directed = direct_story(story, seconds_per_scene)
+    directed = (direct_story_with_ai(story, seconds_per_scene, provider=ai_provider)
+                if ai_provider else direct_story(story, seconds_per_scene))
     outputs: list[Path] = []
     for index, shot in enumerate(directed, start=1):
         place = shot["background"]
