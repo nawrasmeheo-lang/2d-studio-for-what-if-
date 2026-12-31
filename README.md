@@ -38,7 +38,7 @@ actually submits prompts and retrieves layer files is a separate integration.
 
 ## Turn a story into scene manifests
 
-The offline story director can split an Arabic/English text story into sentence-sized shots and map supported walk/run/jump cues into the procedural motion system:
+The offline story director splits Arabic/English text into sentence-sized shots, maps walk/run/jump cues into procedural motion, and turns detected emotions into timed facial-expression tracks:
 
 ```bash
 python plan_story.py story.txt --environment assets/forest/environment.json --character hero/character.json
