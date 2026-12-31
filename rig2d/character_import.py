@@ -8,7 +8,7 @@ from typing import Mapping
 
 from PIL import Image
 
-from .character_generation import REQUIRED_LAYERS, validate_generation_manifest
+from .character_generation import REQUIRED_LAYERS, VIEWS, validate_generation_manifest
 
 
 LANDMARKS = (
@@ -124,6 +124,15 @@ def import_character_package(package_dir: str | Path, output_path: str | Path,
     if errors:
         raise ValueError("invalid character manifest: " + "; ".join(errors))
     files = manifest["files"]
+    # Reference views are required deliverables too; fail early if the provider
+    # returned only layers and silently omitted the identity references.
+    for view in VIEWS:
+        view_path = _safe_package_file(root, files[f"view:{view}"])
+        if not view_path.is_file():
+            raise FileNotFoundError(f"missing generated reference view: {view}")
+        with Image.open(view_path) as image:
+            image.verify()
+
     dimensions = None
     parts = []
     for z, name in enumerate(REQUIRED_LAYERS):
