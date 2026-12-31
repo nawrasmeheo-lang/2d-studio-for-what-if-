@@ -11,8 +11,10 @@ def iter_scene_frames(session,duration,fps,camera_at,viewport,plan_at=None,quali
         raise ValueError("invalid export timing")
     if len(viewport)!=2 or any(type(v)!=int or v<=0 for v in viewport):
         raise ValueError("invalid viewport")
+    count=int(duration*fps)
+    if count<1: raise ValueError("duration must produce at least one frame")
     session.reset()
-    for i in range(int(duration*fps)):
+    for i in range(count):
         t=i/fps
         camera=camera_at(t)
         plan=plan_at(t) if plan_at else None
@@ -25,7 +27,9 @@ def export_session_mp4(session,output,duration,fps,camera_at,viewport,plan_at=No
     w,h=viewport
     if w%2 or h%2: raise ValueError("H.264 output requires even viewport dimensions")
     output=Path(output); output.parent.mkdir(parents=True,exist_ok=True)
+    if not isfinite(duration) or duration<=0 or type(fps)!=int or not 1<=fps<=120: raise ValueError("invalid export timing")
     count=int(duration*fps)
+    if count<1: raise ValueError("duration must produce at least one frame")
     with tempfile.TemporaryDirectory() as d:
         silent=Path(d)/"silent.mp4"
         proc=subprocess.Popen([ffmpeg,"-y","-loglevel","error","-f","rawvideo","-pix_fmt","rgb24","-s",f"{w}x{h}","-r",str(fps),"-i","-","-an","-c:v","libx264","-preset","veryfast","-crf","20","-pix_fmt","yuv420p",str(silent)],stdin=subprocess.PIPE)
