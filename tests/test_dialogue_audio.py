@@ -4,10 +4,15 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from rig2d.dialogue_audio import synthesize_manifest_dialogue
+from rig2d.dialogue_audio import synthesize_manifest_dialogue, _default_voice_id
 
 
 class DialogueAudioTests(unittest.TestCase):
+    def test_default_voice_is_stable_and_character_specific(self):
+        ari = _default_voice_id("openai", "Ari")
+        self.assertEqual(ari, _default_voice_id("openai", "Ari"))
+        self.assertNotEqual(ari, _default_voice_id("openai", "Mira"))
+
     def test_per_character_voice_and_timed_audio_tracks(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
