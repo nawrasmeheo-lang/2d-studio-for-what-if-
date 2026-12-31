@@ -69,9 +69,8 @@ class CharacterImportTests(unittest.TestCase):
             self.assertEqual(data["rig_source"], "proportion_template")
             actor = load_character(result)
             self.assertEqual(len(actor.parts), 14)
-            for part in actor.parts:
-                expected = next(item["bind_bone"] for item in data["parts"] if item["name"] == part.skin and False) if False else None
-                self.assertTrue(all(len(vertex.weights) == 1 for vertex in part.skin.vertices))
+            for part, definition in zip(actor.parts, data["parts"]):
+                self.assertEqual(part.skin.vertices[0].weights, ((definition["bind_bone"], 1.0),))
             self.assertEqual(actor.render({}, (64, 96), quality=1).size, (64, 96))
 
     def test_import_uses_ai_joint_landmarks(self):
