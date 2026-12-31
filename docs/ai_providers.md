@@ -1,39 +1,41 @@
-# OpenAI and Gemini text providers
+# OpenAI and Gemini integration
 
-The optional provider client in `rig2d/ai_text.py` supports both OpenAI
-Responses API and Google Gemini `generateContent`. It uses only Python's
-standard library and does not store credentials.
+The studio can use either provider for text planning and original image creation.
+Credentials are read only from process environment variables; never commit real keys.
 
-## Configure
+## Credentials
+- `OPENAI_API_KEY` for OpenAI text and image endpoints.
+- `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) for Gemini text and image endpoints.
+- `AI_PROVIDER=openai` or `gemini` selects the default text provider.
+- Optional models: `OPENAI_MODEL`, `GEMINI_MODEL`, `OPENAI_IMAGE_MODEL`,
+  and `GEMINI_IMAGE_MODEL`.
 
-Set one or both credentials in the environment (do not commit real keys):
+## AI story direction
+Use the AI director explicitly when planning or producing a story:
 
-- `OPENAI_API_KEY`
-- `GEMINI_API_KEY` (or `GOOGLE_API_KEY`)
-
-Optional settings:
-
-- `AI_PROVIDER=openai` or `AI_PROVIDER=gemini` (default: openai)
-- `OPENAI_MODEL=gpt-4.1-mini`
-- `GEMINI_MODEL=gemini-2.5-flash`
-
-Example from Python:
-
-```python
-from rig2d.ai_text import available_providers, generate_text, generate_json
-
-print(available_providers())  # booleans only; never prints secret values
-story_notes = generate_text("حوّل هذه الفكرة إلى مخطط مشاهد: ...", provider="openai")
-scene_plan = generate_json("أعد كائن JSON فقط ...", provider="gemini")
+```bash
+python plan_story.py story.txt --environment environment.json --character hero.json --ai-provider openai
+python produce_story.py story.txt --environment environment.json --character hero.json --ai-provider gemini
 ```
 
-You may pass `api_key=` explicitly for a one-off call, but prefer environment
-variables. Never paste keys into source files, commits, issues, or logs.
+The AI returns structured shot plans. The adapter validates locations, actions,
+expressions, actor positions, and speech timing before scene manifests are written.
+Without `--ai-provider`, the deterministic offline director remains in use.
 
-## Scope and limitations
+## Generate original image assets
+```bash
+python generate_ai_image.py "Original 2D animation forest background, layered depth, no characters" --provider openai --output assets/forest.png
+python generate_ai_image.py "Original character concept sheet, ..." --provider gemini --output output/character-concept.png
+```
 
-This is a real text-generation API client for both providers. It is not yet
-wired into `plan_story.py` or the desktop editor, and it does not generate
-images, character layers, voices, or video. Those require separate provider
-adapters and validation. The existing deterministic story director remains
-the default offline path.
+The image adapter saves a provider-returned PNG. It does not claim that a single
+generated image is a rig-ready asset pack: the character import pipeline still
+requires separate transparent body-part layers, aligned views, and measured joint
+landmarks in its manifest. Use the character generation request and importer to
+specify and validate that package.
+
+## Security and cost
+Keep keys in local environment variables or your deployment secret store. Do not
+paste keys into chat, source files, commits, issues, or logs. Calls to either provider
+may incur charges under the corresponding account. The application does not send
+requests until an AI command is explicitly selected.
