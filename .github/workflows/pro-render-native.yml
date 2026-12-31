@@ -1,0 +1,31 @@
+name: Pro Render native backend
+on:
+  push:
+    branches: [main]
+    paths:
+      - "addons/pro-render/native/**"
+      - ".github/workflows/pro-render-native.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "addons/pro-render/native/**"
+      - ".github/workflows/pro-render-native.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-dx11-bootstrap:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: Check formatting
+        working-directory: addons/pro-render/native
+        run: cargo fmt --all -- --check
+      - name: Compile Direct2D and Direct3D 11 backend
+        working-directory: addons/pro-render/native
+        run: cargo check --all-targets
