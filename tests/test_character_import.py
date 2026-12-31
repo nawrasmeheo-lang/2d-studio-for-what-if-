@@ -6,6 +6,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 from rig2d.character import load_character
+from rig2d.face_animation import ExpressionEvent
 from rig2d.character_import import (
     LANDMARKS, PART_BONES, build_humanoid_bones, default_landmarks,
     import_character_package,
@@ -186,6 +187,10 @@ class CharacterImportTests(unittest.TestCase):
             happy_frame = actor.render({}, (64, 96), quality=1, expression="happy")
             self.assertNotEqual(neutral.getpixel((30, 35)), happy_frame.getpixel((30, 35)))
             self.assertEqual(actor.render_motion(0.2, (64, 96), expression="happy").size, (64, 96))
+            timed = actor.render_motion(
+                0.2, (64, 96), face_events=(ExpressionEvent(0.1, 0.3, "happy"),)
+            )
+            self.assertEqual(timed.getpixel((30, 35)), happy_frame.getpixel((30, 35)))
             with self.assertRaisesRegex(ValueError, "unknown facial expression"):
                 actor.render({}, (64, 96), expression="confused")
 
