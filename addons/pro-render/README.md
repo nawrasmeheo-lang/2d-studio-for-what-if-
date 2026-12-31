@@ -14,7 +14,7 @@ Supported native primitives in this first preview:
 
 The native API is bounded to 8192 pixels per dimension, 33,554,432 pixels per frame, and 10,000 drawing commands per frame. Invalid geometry, non-finite coordinates, unsupported primitive kinds, and oversized frames are rejected before rendering.
 
-If the extension is not installed or Direct3D 11 initialization fails, the same primitive API uses Pillow on CPU. The normal scene-session `render_frame` and MP4 export still use the existing Python scene pipeline in this preview; they are not yet GPU-accelerated. The `render_primitives` API is the native vector-rendering entry point.
+If the extension is not installed or Direct3D 11 initialization fails, the same primitive API uses Pillow on CPU. The normal scene-session `render_frame` and MP4 export still use the existing Python scene pipeline in this preview; they are not yet GPU-accelerated. The default scene quality is set to level 4/4. H.264 export uses CRF 12, the `slow` preset, High profile, and `yuv420p` for broad playback compatibility. This prioritizes image fidelity over encoding speed and creates larger files; it does not yet mean the full scene renderer is GPU-accelerated. The `render_primitives` API is the native vector-rendering entry point.
 
 ## Requirements
 
