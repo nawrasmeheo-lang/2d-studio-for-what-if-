@@ -1,14 +1,29 @@
 """What If Studio 2D desktop editor with integrated AI workflow tools."""
 import sys, json, math, os
 from pathlib import Path
-from PySide6.QtCore import Qt, QTimer, QPointF
+from PySide6.QtCore import Qt, QTimer, QPointF, QThread, Signal, QObject
 from PySide6.QtGui import QPainter, QPen, QColor
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout,
     QHBoxLayout, QPushButton, QSlider, QLabel, QFileDialog, QComboBox,
-    QTextEdit, QLineEdit, QMessageBox, QGroupBox, QFormLayout, QSplitter)
+    QTextEdit, QLineEdit, QMessageBox, QGroupBox, QFormLayout, QSplitter, QScrollArea)
 
 DEFAULT={"head":[0,-100,0],"torso":[0,-70,0],"left_arm":[-12,-65,-35],"right_arm":[12,-65,35],"left_leg":[-10,0,-15],"right_leg":[10,0,15]}
 LENGTH={"torso":70,"left_arm":65,"right_arm":65,"left_leg":85,"right_leg":85}
+
+class TaskWorker(QObject):
+    finished = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, task):
+        super().__init__()
+        self.task = task
+
+    def run(self):
+        try:
+            self.finished.emit(self.task())
+        except Exception as exc:
+            self.failed.emit(str(exc))
+
 
 class Stage(QWidget):
     def __init__(self):
@@ -39,7 +54,7 @@ class Editor(QMainWindow):
         root=QWidget(); self.setCentralWidget(root); layout=QVBoxLayout(root)
         splitter=QSplitter(Qt.Orientation.Vertical); layout.addWidget(splitter,1)
         self.stage=Stage(); splitter.addWidget(self.stage)
-        panel=QWidget(); panel_layout=QVBoxLayout(panel); splitter.addWidget(panel)
+        scroll=QScrollArea(); scroll.setWidgetResizable(True); panel=QWidget(); panel_layout=QVBoxLayout(panel); scroll.setWidget(panel); splitter.addWidget(scroll)
         toolbar=QHBoxLayout(); panel_layout.addLayout(toolbar)
         for title,action in [("Keyframe",self.key),("Play / Pause",self.play),("Save",self.save),("Open",self.load)]:
             b=QPushButton(title); b.clicked.connect(action); toolbar.addWidget(b)
@@ -76,59 +91,103 @@ class Editor(QMainWindow):
         path,_=QFileDialog.getOpenFileName(self,"Select file","",pattern)
         if path: field.setText(path)
     def report(self, message):
-        self.ai_status.setText(message); QMessageBox.information(self,"What If Studio",message)
+        self.ai_status.setText(str(message))
+        QMessageBox.information(self, "What If Studio", str(message))
+
     def run_ai(self, fn):
-        try:
-            result=fn(); self.report(str(result))
-        except Exception as exc:
-            self.ai_status.setText("AI error: "+str(exc)); QMessageBox.critical(self,"AI workflow error",str(exc))
+        if getattr(self, "_ai_thread", None) and self._ai_thread.isRunning():
+            QMessageBox.warning(self, "What If Studio", "هناك عملية قيد التنفيذ بالفعل.")
+            return
+        self.ai_status.setText("جارٍ التنفيذ... يمكنك متابعة استخدام الواجهة.")
+        self._ai_thread = QThread(self)
+        self._ai_worker = TaskWorker(fn)
+        self._ai_worker.moveToThread(self._ai_thread)
+        self._ai_thread.started.connect(self._ai_worker.run)
+        self._ai_worker.finished.connect(self._ai_done)
+        self._ai_worker.failed.connect(self._ai_failed)
+        self._ai_worker.finished.connect(self._ai_thread.quit)
+        self._ai_worker.failed.connect(self._ai_thread.quit)
+        self._ai_thread.finished.connect(self._ai_worker.deleteLater)
+        self._ai_thread.finished.connect(self._ai_thread.deleteLater)
+        self._ai_thread.start()
+
+    def _ai_done(self, result):
+        self.ai_status.setText("اكتملت العملية.")
+        QMessageBox.information(self, "What If Studio", str(result))
+
+    def _ai_failed(self, message):
+        self.ai_status.setText("فشل: " + message)
+        QMessageBox.critical(self, "AI workflow error", message)
+
     def ai_plan_story(self):
+        story = self.story.toPlainText().strip()
+        env = Path(self.environment.text()).expanduser()
+        character = self.character.text().strip()
+        provider = self.selected_provider()
+        if not story:
+            QMessageBox.warning(self, "Missing story", "اكتب القصة أولاً."); return
+        if not env.is_file():
+            QMessageBox.warning(self, "Missing environment", "اختر ملف بيئة JSON صالحاً أولاً."); return
+        if not character:
+            QMessageBox.warning(self, "Missing character", "أدخل مسار ملف الشخصية."); return
         def work():
             from rig2d.story_adapter import plan_story
-            env=Path(self.environment.text()).expanduser()
-            if not env.is_file(): raise ValueError("Select a valid environment manifest first")
-            if not self.character.text().strip(): raise ValueError("Enter a character JSON path relative to the environment folder")
-            outputs=plan_story(self.story.toPlainText(),{"default":str(env)},self.character.text().strip(),
-                               ai_provider=self.selected_provider())
-            return "Created scene manifests:\n"+"\n".join(map(str,outputs))
+            outputs = plan_story(story, {"default": str(env)}, character, ai_provider=provider)
+            return "Created scene manifests:\\n" + "\\n".join(map(str, outputs))
         self.run_ai(work)
+
     def ai_image(self):
+        prompt = self.image_prompt.text().strip()
+        if not prompt:
+            QMessageBox.warning(self, "Missing prompt", "اكتب وصف الصورة أولاً."); return
+        path, _ = QFileDialog.getSaveFileName(self, "Save generated image", "output/ai_asset.png", "PNG image (*.png)")
+        if not path: return
+        provider = self.selected_provider()
         def work():
             from rig2d.ai_images import generate_image
-            prompt=self.image_prompt.text().strip()
-            if not prompt: raise ValueError("Enter an image prompt")
-            path,_=QFileDialog.getSaveFileName(self,"Save generated image","output/ai_asset.png","PNG image (*.png)")
-            if not path: return "Image generation cancelled"
-            return generate_image(prompt,path,provider=self.selected_provider())
+            return generate_image(prompt, path, provider=provider)
         self.run_ai(work)
+
     def ai_render_episode(self):
+        story = self.story.toPlainText().strip()
+        env = Path(self.environment.text()).expanduser()
+        character = self.character.text().strip()
+        provider = self.selected_provider()
+        narration = self.narration.text().strip() or None
+        if not story:
+            QMessageBox.warning(self, "Missing story", "اكتب القصة أولاً."); return
+        if not env.is_file():
+            QMessageBox.warning(self, "Missing environment", "اختر ملف بيئة JSON صالحاً."); return
+        if not character:
+            QMessageBox.warning(self, "Missing character", "أدخل مسار ملف الشخصية."); return
+        if narration and not Path(narration).is_file():
+            QMessageBox.warning(self, "Missing audio", "ملف التعليق الصوتي غير موجود."); return
+        output, _ = QFileDialog.getSaveFileName(self, "Export episode", "output/episode.mp4", "MP4 video (*.mp4)")
+        if not output: return
         def work():
             from produce_story import produce_story
-            env=Path(self.environment.text()).expanduser()
-            if not env.is_file(): raise ValueError("Select a valid environment manifest first")
-            if not self.character.text().strip(): raise ValueError("Enter a character JSON path relative to the environment folder")
-            if not self.story.toPlainText().strip(): raise ValueError("Enter a story first")
-            output,_=QFileDialog.getSaveFileName(self,"Export episode","output/episode.mp4","MP4 video (*.mp4)")
-            if not output: return "Episode export cancelled"
-            story_path=Path(output).with_suffix(".story.txt")
-            story_path.write_text(self.story.toPlainText(),encoding="utf-8")
-            narration=self.narration.text().strip() or None
-            result=produce_story(story_path,env,self.character.text().strip(),output,
-                                 ai_provider=self.selected_provider(),narration=narration)
-            return json.dumps(result,ensure_ascii=False,indent=2)
+            story_path = Path(output).with_suffix(".story.txt")
+            story_path.parent.mkdir(parents=True, exist_ok=True)
+            story_path.write_text(story, encoding="utf-8")
+            result = produce_story(story_path, env, character, output, ai_provider=provider, narration=narration)
+            return json.dumps(result, ensure_ascii=False, indent=2)
         self.run_ai(work)
+
     def ai_voice(self):
+        voice_text = self.voice_text.text().strip()
+        if not voice_text:
+            QMessageBox.warning(self, "Missing text", "أدخل نص الصوت أولاً."); return
+        provider = self.selected_provider()
+        extension = "mp3" if provider == "openai" else "wav"
+        path, _ = QFileDialog.getSaveFileName(self, "Save generated audio",
+            f"output/narration.{extension}", f"Audio (*.{extension})")
+        if not path: return
+        self.narration.setText(path)
         def work():
             from rig2d.ai_audio import generate_speech
-            text=self.voice_text.text().strip()
-            if not text: raise ValueError("Enter narration text")
-            extension="mp3" if self.selected_provider()=="openai" else "wav"
-            path,_=QFileDialog.getSaveFileName(self,"Save generated audio",f"output/narration.{extension}",f"Audio (*.{extension})")
-            if not path: return "Audio generation cancelled"
-            result=generate_speech(text,path,provider=self.selected_provider())
-            self.narration.setText(str(result))
-            return result
+            return generate_speech(voice_text, path, provider=provider)
         self.run_ai(work)
+
     def key(self):
         self.keys[self.slider.value()]={k:v[:] for k,v in self.stage.pose.items()}; self.status.setText("Keyframe "+str(self.slider.value()))
     def seek(self,f):
