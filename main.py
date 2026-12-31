@@ -137,6 +137,7 @@ class Stage(QWidget):
         self.selected_prop = -1
         self.prop_selected.emit(-1)
         self.update()
+        return
         for key in self.pose:
             if (self.origin(key) - pos).manhattanLength() < 24:
                 self.drag = key
