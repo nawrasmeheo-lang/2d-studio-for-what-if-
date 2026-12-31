@@ -20,6 +20,16 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
+## Turn a story into scene manifests
+
+The offline story director can split an Arabic/English text story into sentence-sized shots and map supported walk/run/jump cues into the procedural motion system:
+
+```bash
+python plan_story.py story.txt --environment assets/forest/environment.json --character hero/character.json
+```
+
+This writes one version-1 scene manifest per sentence beside the selected environment manifest. Render each shot with `produce_scene.py`. See [story-to-scene adapter](docs/story_to_scene.md) for limitations and details.
+
 ## Produce a scene manifest
 
 Install FFmpeg and provide a version-1 scene JSON, environment manifest/assets and character manifests:
