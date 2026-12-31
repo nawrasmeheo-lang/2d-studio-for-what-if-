@@ -16,7 +16,8 @@ mod windows_renderer {
         D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT, D2D_POINT_2F, D2D_RECT_F,
     };
     use windows::Win32::Graphics::Direct2D::{
-        D2D1CreateFactory, ID2D1DeviceContext, ID2D1Factory1, D2D1_BITMAP_OPTIONS_TARGET,
+        D2D1CreateFactory, ID2D1DeviceContext, ID2D1Factory1, ID2D1RenderTarget,
+        D2D1_BITMAP_OPTIONS_TARGET,
         D2D1_BITMAP_PROPERTIES1, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_ELLIPSE,
         D2D1_FACTORY_TYPE_SINGLE_THREADED,
     };
@@ -99,6 +100,7 @@ mod windows_renderer {
         let d2d_device = unsafe { factory.CreateDevice(&dxgi)? };
         let context: ID2D1DeviceContext =
             unsafe { d2d_device.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)? };
+        let render_target: ID2D1RenderTarget = context.cast()?;
 
         let wic: IWICImagingFactory =
             unsafe { CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)? };
@@ -144,7 +146,7 @@ mod windows_renderer {
             };
             let key = (red, green, blue, alpha);
             if !brushes.contains_key(&key) {
-                let brush = unsafe { context.CreateSolidColorBrush(&color, None)? };
+                let brush = unsafe { render_target.CreateSolidColorBrush(&color, None)? };
                 brushes.insert(key, brush);
             }
             let brush = brushes.get(&key).expect("brush inserted");
