@@ -27,25 +27,97 @@ class TaskWorker(QObject):
 
 class Stage(QWidget):
     def __init__(self):
-        super().__init__(); self.pose={k:v[:] for k,v in DEFAULT.items()}; self.drag=None; self.tool="select"; self.art=[]; self.active_art=None; self.art_start=None; self.setMinimumSize(480,300)
-    def origin(self,k):
-        x,y,_=self.pose[k]; return QPointF(self.width()/2+x,self.height()/2+y)
-    def paintEvent(self,event):
-        p=QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing); p.fillRect(self.rect(),QColor("#161c27"))
-        p.setPen(QPen(QColor("#e9ba78"),9))
-        for k,v in self.pose.items():
-            a=self.origin(k); r=math.radians(v[2]); b=a+QPointF(math.sin(r)*LENGTH.get(k,0),math.cos(r)*LENGTH.get(k,0))
-            if k=="head":
-                p.setBrush(QColor("#e9ba78")); p.drawEllipse(a,23,23)
-            else: p.drawLine(a,b)
-            p.setPen(Qt.PenStyle.NoPen); p.setBrush(QColor("#55c8ff")); p.drawEllipse(a,5,5); p.setPen(QPen(QColor("#e9ba78"),9))
-    def mousePressEvent(self,e):
-        for k in self.pose:
-            if (self.origin(k)-e.position()).manhattanLength()<24: self.drag=k; break
-    def mouseMoveEvent(self,e):
-        if self.drag:
-            k=self.drag; d=e.position()-self.origin(k); self.pose[k][2]=math.degrees(math.atan2(d.x(),d.y())); self.update()
-    def mouseReleaseEvent(self,e):\n        self.drag=None\n        self.active_art=None\n        self.art_start=None
+        super().__init__()
+        self.pose = {k: v[:] for k, v in DEFAULT.items()}
+        self.objects = []
+        self.drag = None
+        self.object_drag = None
+        self.drag_offset = QPointF()
+        self.setMinimumSize(480, 300)
+
+    def origin(self, key):
+        x, y, _ = self.pose[key]
+        return QPointF(self.width() / 2 + x, self.height() / 2 + y)
+
+    def add_prop(self, kind):
+        self.objects.append({'kind': kind, 'x': self.width() / 2, 'y': self.height() / 2 + 90, 'scale': 1.0, 'rotation': 0})
+        self.update()
+
+    def paint_prop(self, p, obj):
+        from PySide6.QtCore import QRectF
+        kind = obj.get('kind', 'chair')
+        p.save()
+        p.translate(obj.get('x', 0), obj.get('y', 0))
+        p.rotate(obj.get('rotation', 0))
+        p.scale(obj.get('scale', 1), obj.get('scale', 1))
+        wood, dark, fabric = QColor('#b87949'), QColor('#70452f'), QColor('#4b8da8')
+        p.setPen(QPen(dark, 4))
+        p.setBrush(wood)
+        if kind == 'sofa':
+            p.setBrush(fabric); p.drawRoundedRect(QRectF(-58, -35, 116, 48), 12, 12); p.drawRoundedRect(QRectF(-68, -25, 18, 42), 7, 7); p.drawRoundedRect(QRectF(50, -25, 18, 42), 7, 7); p.setBrush(wood); p.drawLine(-45, 12, -45, 25); p.drawLine(45, 12, 45, 25)
+        elif kind == 'chair':
+            p.drawRoundedRect(QRectF(-22, -45, 44, 48), 6, 6); p.drawRect(QRectF(-24, -5, 48, 9)); p.drawLine(-18, 4, -22, 27); p.drawLine(18, 4, 22, 27)
+        elif kind == 'table':
+            p.drawRoundedRect(QRectF(-48, -12, 96, 12), 4, 4); p.drawLine(-35, 0, -38, 30); p.drawLine(35, 0, 38, 30)
+        elif kind == 'bed':
+            p.setBrush(QColor('#e4c99b')); p.drawRoundedRect(QRectF(-58, -28, 116, 55), 8, 8); p.setBrush(fabric); p.drawRoundedRect(QRectF(-54, -24, 35, 22), 5, 5); p.drawLine(-55, 27, -55, 36); p.drawLine(55, 27, 55, 36)
+        elif kind == 'lamp':
+            p.drawLine(0, -5, 0, 35); p.drawLine(-15, 35, 15, 35); p.setBrush(QColor('#e6b45e')); p.drawPolygon([QPointF(-20, -8), QPointF(20, -8), QPointF(12, -38), QPointF(-12, -38)])
+        elif kind == 'plant':
+            p.drawRect(QRectF(-16, 10, 32, 25)); p.setBrush(QColor('#4d9b69')); p.drawEllipse(QRectF(-30, -35, 28, 40)); p.drawEllipse(QRectF(0, -48, 30, 45)); p.drawEllipse(QRectF(-12, -25, 26, 38))
+        elif kind == 'tree':
+            p.drawRect(QRectF(-7, 0, 14, 42)); p.setBrush(QColor('#3d895d')); p.drawEllipse(QRectF(-35, -60, 70, 70)); p.drawEllipse(QRectF(-48, -35, 45, 48)); p.drawEllipse(QRectF(5, -35, 45, 48))
+        elif kind == 'door':
+            p.drawRect(QRectF(-25, -65, 50, 100)); p.setBrush(QColor('#e6b45e')); p.drawEllipse(QPointF(15, -12), 3, 3)
+        elif kind == 'window':
+            p.setBrush(QColor('#6da9c5')); p.drawRect(QRectF(-42, -32, 84, 64)); p.drawLine(0, -32, 0, 32); p.drawLine(-42, 0, 42, 0)
+        p.restore()
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.fillRect(self.rect(), QColor('#161c27'))
+        p.setPen(QPen(QColor('#29384b'), 1))
+        for x in range(0, self.width(), 40): p.drawLine(x, 0, x, self.height())
+        for y in range(0, self.height(), 40): p.drawLine(0, y, self.width(), y)
+        for obj in self.objects: self.paint_prop(p, obj)
+        p.setPen(QPen(QColor('#e9ba78'), 9))
+        for key, values in self.pose.items():
+            a = self.origin(key)
+            angle = math.radians(values[2])
+            b = a + QPointF(math.sin(angle) * LENGTH.get(key, 0), math.cos(angle) * LENGTH.get(key, 0))
+            if key == 'head':
+                p.setBrush(QColor('#e9ba78')); p.drawEllipse(a, 23, 23)
+            else: p.drawLine(a, b)
+            p.setPen(Qt.PenStyle.NoPen); p.setBrush(QColor('#55c8ff')); p.drawEllipse(a, 5, 5); p.setPen(QPen(QColor('#e9ba78'), 9))
+
+    def mousePressEvent(self, event):
+        pos = event.position()
+        for index in range(len(self.objects) - 1, -1, -1):
+            obj = self.objects[index]
+            if abs(pos.x() - obj['x']) < 75 * obj.get('scale', 1) and abs(pos.y() - obj['y']) < 75 * obj.get('scale', 1):
+                self.object_drag = index
+                self.drag_offset = pos - QPointF(obj['x'], obj['y'])
+                return
+        for key in self.pose:
+            if (self.origin(key) - pos).manhattanLength() < 24:
+                self.drag = key
+                return
+
+    def mouseMoveEvent(self, event):
+        if self.object_drag is not None:
+            obj = self.objects[self.object_drag]
+            pos = event.position() - self.drag_offset
+            obj['x'], obj['y'] = pos.x(), pos.y()
+            self.update()
+        elif self.drag:
+            delta = event.position() - self.origin(self.drag)
+            self.pose[self.drag][2] = math.degrees(math.atan2(delta.x(), delta.y()))
+            self.update()
+
+    def mouseReleaseEvent(self, event):
+        self.drag = None
+        self.object_drag = None
 
 class Editor(QMainWindow):
     def __init__(self):
@@ -131,6 +203,7 @@ class Editor(QMainWindow):
         ai_panel = QWidget()
         ai_layout = QVBoxLayout(ai_panel)
         ai_layout.setContentsMargins(4, 4, 4, 4)
+        self.build_prop_panel(ai_layout)
         self.build_ai_panel(ai_layout)
         ai_scroll.setWidget(ai_panel)
         workspace.addWidget(ai_scroll)
@@ -243,7 +316,23 @@ class Editor(QMainWindow):
         self.seek(frame)
         self.statusBar().showMessage(f"Keyframe deleted at frame {frame}", 2500)
 
-    def build_prop_panel(self, parent):\n        group=QGroupBox("SCENE PROPS — Furniture & Objects"); box=QVBoxLayout(group)\n        info=QLabel("اختر قطعة لإضافتها للمشهد، ثم اسحبها إلى مكانها.")\n        info.setWordWrap(True); box.addWidget(info)\n        grid=QHBoxLayout()\n        for label,kind in [("Sofa","sofa"),("Chair","chair"),("Table","table"),("Bed","bed"),("Lamp","lamp"),("Plant","plant"),("Tree","tree"),("Door","door"),("Window","window")]:\n            btn=QPushButton(label); btn.clicked.connect(lambda checked=False,k=kind:self.stage.add_prop(k)); grid.addWidget(btn)\n            if grid.count()==3:\n                box.addLayout(grid); grid=QHBoxLayout()\n        if grid.count(): box.addLayout(grid)\n        parent.addWidget(group)\n\n    def build_ai_panel(self, parent):
+    def build_prop_panel(self, parent):
+        group = QGroupBox('SCENE PROPS — Furniture & Objects')
+        box = QVBoxLayout(group)
+        info = QLabel('اختر قطعة لإضافتها للمشهد، ثم اسحبها إلى مكانها.')
+        info.setWordWrap(True)
+        box.addWidget(info)
+        row = None
+        for index, (label, kind) in enumerate([('Sofa', 'sofa'), ('Chair', 'chair'), ('Table', 'table'), ('Bed', 'bed'), ('Lamp', 'lamp'), ('Plant', 'plant'), ('Tree', 'tree'), ('Door', 'door'), ('Window', 'window')]):
+            if index % 3 == 0:
+                row = QHBoxLayout()
+                box.addLayout(row)
+            button = QPushButton(label)
+            button.clicked.connect(lambda checked=False, item=kind: self.stage.add_prop(item))
+            row.addWidget(button)
+        parent.addWidget(group)
+
+    def build_ai_panel(self, parent):
         group=QGroupBox("AI Studio — OpenAI / Gemini"); form=QFormLayout(group)
         self.provider=QComboBox(); self.provider.addItems(["openai","gemini"]); self.provider.setCurrentText(os.getenv("AI_PROVIDER","openai"))
         form.addRow("AI provider",self.provider)
