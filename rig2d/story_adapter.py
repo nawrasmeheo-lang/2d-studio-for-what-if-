@@ -49,6 +49,7 @@ def plan_story(
     character_id: str = "hero",
     ai_provider: str | None = None,
     target_shots: int | None = None,
+    character_assets: dict[str, str] | None = None,
 ) -> list[Path]:
     """Create one validated scene manifest per sentence in a story.
 
@@ -82,27 +83,6 @@ def plan_story(
             raise ValueError("scene manifests must be written beside the environment manifest so all asset paths stay sandboxed")
         destination_root.mkdir(parents=True, exist_ok=True)
 
-        actor = shot["actors"][0]
-        action = actor["action"]
-        motion_name = _ACTION_MOTION.get(action, "idle")
-        start_x, end_x = actor["start"][0], actor["end"][0]
-        travel = (end_x - start_x) * env.size[0] if motion_name in ("walk", "run") else 0.0
-        action_start = round(seconds_per_scene * 0.12, 4)
-        action_end = round(seconds_per_scene * 0.88, 4)
-        motion = [{
-            "start": action_start,
-            "end": action_end,
-            "name": motion_name,
-            "strength": 0.9 if motion_name in ("run", "jump") else 0.75,
-            "travel": round(travel, 4),
-        }]
-        expression = actor.get("expression", "neutral")
-        face_events = [] if expression == "neutral" else [{
-            "start": action_start,
-            "end": action_end,
-            "expression": expression,
-            "priority": 1,
-        }]
         anchor = "center" if "center" in env.anchors else next(iter(env.anchors), None)
         if anchor is None:
             raise ValueError(f"environment '{env_path}' has no anchors")
@@ -112,28 +92,50 @@ def plan_story(
             {"time": seconds_per_scene, "center": center,
              "zoom": 1.0 + (0.12 if shot["mood"] in ("tense", "impact") else 0.06)},
         ]
+        actors_manifest = []
+        dialogue = []
+        asset_map = character_assets or {}
+        for actor_index, actor in enumerate(shot["actors"]):
+            actor_name = actor["name"]
+            asset_value = asset_map.get(actor_name) or (character_asset if actor_name.casefold() == "hero" else None)
+            if asset_value is None:
+                raise ValueError(f"no character asset mapped for '{actor_name}'; provide character_assets")
+            actor_rel = _safe_relative(root, asset_value)
+            action = actor["action"]
+            motion_name = _ACTION_MOTION.get(action, "idle")
+            start_x, end_x = actor["start"][0], actor["end"][0]
+            travel = (end_x - start_x) * env.size[0] if motion_name in ("walk", "run") else 0.0
+            action_start = round(seconds_per_scene * 0.12, 4)
+            action_end = round(seconds_per_scene * 0.88, 4)
+            motion = [{
+                "start": action_start, "end": action_end,
+                "name": motion_name,
+                "strength": 0.9 if motion_name in ("run", "jump") else 0.75,
+                "travel": round(travel, 4),
+            }]
+            expression = actor.get("expression", "neutral")
+            face_events = [] if expression == "neutral" else [{
+                "start": action_start, "end": action_end,
+                "expression": expression, "priority": 1,
+            }]
+            actors_manifest.append({
+                "id": _slug(actor_name) + "_" + str(actor_index + 1),
+                "asset": actor_rel, "anchor": anchor,
+                "scale": 1.0, "z": float(actor_index + 1),
+                "motion": motion, "face_events": face_events,
+            })
+            if actor.get("speech"):
+                dialogue.append({"character": actor_name, "events": actor["speech"]})
         manifest = {
             "version": 1,
             "environment": os_rel(env_path, destination_root),
             "duration": float(seconds_per_scene),
-            "actors": [{
-                "id": character_id,
-                "asset": character_rel,
-                "anchor": anchor,
-                "scale": 1.0,
-                "z": 1.0,
-                "motion": motion,
-                "face_events": face_events,
-            }],
+            "actors": actors_manifest,
             "camera": camera,
             "metadata": {
-                "source": "story_adapter",
-                "shot": index,
-                "place": place,
-                "mood": shot["mood"],
-                "requested_action": action,
-                "expression": expression,
-                "speech": actor.get("speech", []),
+                "source": "story_adapter", "shot": index, "place": place,
+                "mood": shot["mood"], "dialogue": dialogue,
+                "characters": [actor["name"] for actor in shot["actors"]],
                 "note": "Actions outside the procedural locomotion set are retained as intent metadata and currently render as idle.",
             },
         }
