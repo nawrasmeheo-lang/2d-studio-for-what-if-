@@ -62,7 +62,10 @@ class PerformancePlayer:
     def frame(self,t,size,quality=2,safe=True):
         from .face_animation import sample_expression
         expression = sample_expression(t, self.face_events)
-        parts = self.character._parts_for_expression(expression)
+        if hasattr(self.character, "_parts_for_expression"):
+            parts = self.character._parts_for_expression(expression)
+        else:
+            parts = self.character.parts
         return self.cache.scene(parts,self.advance(t),size,quality,safe)
     def frames(self,duration,fps,size,quality=2,safe=True):
         if not isfinite(duration) or duration<=0 or not 1<=fps<=240:raise ValueError("invalid playback settings")
