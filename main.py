@@ -150,12 +150,21 @@ class Editor(QMainWindow):
         add_track_btn.clicked.connect(self.add_timeline_track)
         timeline_header.addWidget(add_track_btn)
         timeline_layout.addLayout(timeline_header)
+        track_controls = QHBoxLayout()
+        self.track_choice = QComboBox()
+        self.track_choice.addItems(list(DEFAULT.keys()))
+        track_controls.addWidget(QLabel("Rig track"))
+        track_controls.addWidget(self.track_choice)
+        add_track_btn = QPushButton("＋ Show track")
+        add_track_btn.clicked.connect(self.add_timeline_track)
+        track_controls.addWidget(add_track_btn)
+        track_controls.addStretch(1)
+        timeline_layout.addLayout(track_controls)
         self.track_list = QVBoxLayout()
         self.track_list.setSpacing(5)
-        for name, color in [("Environment", "#36c99a"), ("Character · Fox", "#9b87ff"),
-                            ("Face & expressions", "#ef85b5"), ("Narration", "#68bce8")]:
-            self.add_track_row(name, color)
+        self.visible_tracks = list(DEFAULT.keys())
         timeline_layout.addLayout(self.track_list)
+        self._refresh_timeline_tracks()
         frame_row = QHBoxLayout()
         frame_row.addWidget(QLabel("00:00"))
         self.slider = QSlider(Qt.Orientation.Horizontal)
@@ -185,24 +194,41 @@ class Editor(QMainWindow):
         self.seek(0)
         self.statusBar().showMessage(f"Scene {index + 1} selected", 2500)
 
-    def add_track_row(self, name, color):
-        row = QHBoxLayout()
-        dot = QLabel("●")
-        dot.setStyleSheet(f"color:{color};font-size:11px;")
-        label = QLabel(name)
-        label.setMinimumWidth(155)
-        bar = QLabel("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-        bar.setStyleSheet(f"color:{color};background:#172536;border-radius:5px;padding:4px;")
-        row.addWidget(dot)
-        row.addWidget(label)
-        row.addWidget(bar, 1)
-        self.track_list.addLayout(row)
-
     def add_timeline_track(self):
-        count = self.track_list.count() + 1
-        self.add_track_row(f"New layer {count}", "#e6b45e")
-        self.statusBar().showMessage("Timeline layer added", 2500)
+        joint = self.track_choice.currentText()
+        if joint not in self.visible_tracks:
+            self.visible_tracks.append(joint)
+            self._refresh_timeline_tracks()
 
+    def _refresh_timeline_tracks(self):
+        while self.track_list.count():
+            item = self.track_list.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+        colors = ["#9b87ff", "#ef85b5", "#68bce8", "#36c99a", "#e6b45e", "#8bdcff"]
+        for index, joint in enumerate(self.visible_tracks):
+            row_widget = QWidget()
+            row = QHBoxLayout(row_widget)
+            row.setContentsMargins(0, 0, 0, 0)
+            label = QLabel(joint.replace("_", " ").title())
+            label.setMinimumWidth(125)
+            label.setStyleSheet("color:" + colors[index % len(colors)] + ";")
+            row.addWidget(label)
+            frames = sorted(frame for frame, pose in self.keys.items() if joint in pose)
+            if frames:
+                for frame in frames:
+                    marker = QPushButton("◆ " + str(frame))
+                    marker.setMaximumWidth(76)
+                    marker.setStyleSheet("QPushButton{padding:3px 6px;}")
+                    marker.clicked.connect(lambda checked=False, target=frame: self.slider.setValue(target))
+                    row.addWidget(marker)
+            else:
+                empty = QLabel("— no keyframes —")
+                empty.setStyleSheet("color:#64758a;")
+                row.addWidget(empty)
+            row.addStretch(1)
+            self.track_list.addWidget(row_widget)
     def build_ai_panel(self, parent):
         group=QGroupBox("AI Studio — OpenAI / Gemini"); form=QFormLayout(group)
         self.provider=QComboBox(); self.provider.addItems(["openai","gemini"]); self.provider.setCurrentText(os.getenv("AI_PROVIDER","openai"))
@@ -341,13 +367,14 @@ class Editor(QMainWindow):
         self.scene_keys[str(self.scene_select.currentIndex())] = self.keys
         self.status.setText(f"Frame {frame} / {self.frame_count}  ·  {len(self.keys)} keyframes")
         self.statusBar().showMessage(f"Keyframe added at frame {frame}", 2500)
+        self._refresh_timeline_tracks()
     def seek(self,f):
         frames=sorted(self.keys)
         if frames:
             a=max((k for k in frames if k<=f),default=frames[0]); b=min((k for k in frames if k>=f),default=frames[-1]); t=(f-a)/(b-a) if a!=b else 0
             for k in self.stage.pose:
                 va,vb=self.keys[a][k],self.keys[b][k]; self.stage.pose[k]=[va[i]+(vb[i]-va[i])*t for i in range(3)]
-        self.stage.update(); self.status.setText(f"Frame {f} / 240  ·  {len(frames)} keyframes"); self.frame_label.setText(f"00:{f//24:02d}:{f%24:02d}")
+        self.stage.update(); self.status.setText(f"Frame {f} / {self.frame_count}  ·  {len(frames)} keyframes"); self.frame_label.setText(f"{(f // self.fps) // 60:02d}:{(f // self.fps) % 60:02d}:{f % self.fps:02d}")
     def play(self):
         if self.timer.isActive(): self.timer.stop()
         else: self.timer.start(42)
@@ -401,6 +428,7 @@ class Editor(QMainWindow):
             self.scene_poses = {str(scene): payload.get("pose", DEFAULT) for scene, payload in raw_scenes.items() if isinstance(payload, dict)}
             self.active_scene = active
             self.keys = scenes.get(str(active), {})
+            self._refresh_timeline_tracks()
             self.stage.pose = {k: list(v) for k, v in self.scene_poses.get(str(active), pose).items()}
             self.slider.setValue(0)
             self.seek(0)
