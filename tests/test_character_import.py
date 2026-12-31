@@ -11,6 +11,7 @@ from rig2d.character_import import (
     LANDMARKS, PART_BONES, build_humanoid_bones, default_landmarks,
     import_character_package,
 )
+from rig2d.character_generation import REQUIRED_LAYERS
 from rig2d.core import Bone, Rig, Transform, apply
 
 
@@ -21,9 +22,7 @@ class CharacterImportTests(unittest.TestCase):
             path = root / f"{view}.png"
             Image.new("RGBA", (64, 96), (0, 0, 0, 0)).save(path)
             files[f"view:{view}"] = path.name
-        for index, name in enumerate(PART_BONES):
-            if name in ("eyes", "eyebrows", "mouth", "hair_front"):
-                continue
+        for index, name in enumerate(REQUIRED_LAYERS):
             path = root / f"{name}.png"
             image = Image.new("RGBA", (64, 96), (0, 0, 0, 0))
             ImageDraw.Draw(image).rectangle((10, 5, 54, 95), fill=(200, 80, 90, 255))
