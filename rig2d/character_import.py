@@ -108,12 +108,23 @@ def _depth_values(manifest, layer_names):
     if supplied is None:
         order = [name for name in DEFAULT_DEPTH_ORDER if name in layer_names]
         order.extend(name for name in layer_names if name not in order)
-        return {name: index for index, name in enumerate(order)}
+        depths = {name: index for index, name in enumerate(order)}
+        for name in layer_names:
+            for expression in EXPRESSIONS:
+                for feature in FACE_FEATURES:
+                    if name == f"{feature}_{expression}":
+                        depths[name] = DEFAULT_DEPTH_ORDER.index(feature)
+        return depths
     if not isinstance(supplied, dict):
         raise ValueError("z_order must map layer names to integer depths")
     result = {}
     for name in layer_names:
-        value = supplied.get(name, DEFAULT_DEPTH_ORDER.index(name) if name in DEFAULT_DEPTH_ORDER else 100)
+        default = DEFAULT_DEPTH_ORDER.index(name) if name in DEFAULT_DEPTH_ORDER else 100
+        for expression in EXPRESSIONS:
+            for feature in FACE_FEATURES:
+                if name == f"{feature}_{expression}":
+                    default = DEFAULT_DEPTH_ORDER.index(feature)
+        value = supplied.get(name, default)
         if not isinstance(value, int) or isinstance(value, bool):
             raise ValueError(f"z_order for {name} must be an integer")
         result[name] = value
