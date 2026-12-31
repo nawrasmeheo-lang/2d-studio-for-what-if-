@@ -1,0 +1,71 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from rig2d.character_generation import (
+    CharacterBrief, REQUIRED_LAYERS, VIEWS, build_character_prompt,
+    build_generation_request, validate_generation_manifest,
+    write_generation_request,
+)
+
+
+class CharacterGenerationTests(unittest.TestCase):
+    def setUp(self):
+        self.brief = CharacterBrief(
+            name="Nour",
+            description="A young desert cartographer with a crescent-shaped birthmark.",
+            palette=("indigo", "sand", "copper"),
+            distinguishing_features=("crescent birthmark below the left eye", "short curly hair"),
+        )
+
+    def test_request_locks_identity_and_requests_views_and_layers(self):
+        request = build_generation_request(self.brief, "nour_main")
+        self.assertEqual(request["identity_lock"]["name"], "Nour")
+        self.assertEqual(request["required_views"], list(VIEWS))
+        self.assertEqual(request["required_layers"], list(REQUIRED_LAYERS))
+        self.assertIn("same exact character", request["prompt"])
+        self.assertEqual(request["canvas"]["color"], "RGBA")
+
+    def test_prompt_warns_flat_sheet_is_not_rig_ready(self):
+        prompt = build_character_prompt(self.brief)
+        self.assertIn("flattened model sheet is reference material", prompt)
+        self.assertIn("hidden overlap pixels", prompt)
+
+    def test_rejects_unsafe_character_id(self):
+        with self.assertRaises(ValueError):
+            build_generation_request(self.brief, "../nour")
+
+    def test_manifest_validation_accepts_complete_relative_files(self):
+        files = {f"view:{view}": f"references/{view}.png" for view in VIEWS}
+        files.update({f"layer:{part}": f"layers/{part}.png" for part in REQUIRED_LAYERS})
+        manifest = {
+            "schema_version": 1,
+            "character_id": "nour_main",
+            "identity_lock": {"name": "Nour", "description": "Cartographer"},
+            "files": files,
+        }
+        self.assertEqual(validate_generation_manifest(manifest), [])
+
+    def test_manifest_validation_rejects_missing_and_traversal_paths(self):
+        manifest = {
+            "schema_version": 1,
+            "character_id": "nour_main",
+            "identity_lock": {"name": "Nour", "description": "Cartographer"},
+            "files": {"view:front": "../outside.png"},
+        }
+        errors = validate_generation_manifest(manifest)
+        self.assertTrue(any("unsafe relative path" in error for error in errors))
+        self.assertTrue(any("missing file entry" in error for error in errors))
+
+    def test_write_request_creates_json_and_prompt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = write_generation_request(self.brief, "nour_main", directory)
+            self.assertTrue(path.is_file())
+            data = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(data["character_id"], "nour_main")
+            self.assertTrue((Path(directory) / "generation_prompt.txt").is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()
