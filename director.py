@@ -13,8 +13,11 @@ ACTIONS={
 EXPRESSIONS={"angry":("غضب","غاضب","غاضبا","angry"),"scared":("خاف","خائف","scared"),"sad":("حزين","بكى","sad"),"happy":("فرح","ابتسم","happy"),"surprised":("تفاجأ","surprised")}
 PLACES={"throne":("عرش","قصر","throne","palace"),"forest":("غابة","forest"),"city":("مدينة","شارع","city"),"dark":("ليل","ظلام","مظلم","night")}
 def match(text,mapping,default):
-    for key,words in mapping.items():
-        if any(w in text for w in words): return key
+    for key,value in mapping.items():
+        words = value[1] if (isinstance(value,tuple) and len(value)==2
+                             and isinstance(value[1],tuple)) else value
+        if any(isinstance(word,str) and word in text for word in words):
+            return key
     return default
 
 def direct_story(text,seconds=4):
