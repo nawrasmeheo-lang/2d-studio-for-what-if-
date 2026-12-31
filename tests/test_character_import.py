@@ -21,6 +21,8 @@ class CharacterImportTests(unittest.TestCase):
             Image.new("RGBA", (64, 96), (0, 0, 0, 0)).save(path)
             files[f"view:{view}"] = path.name
         for index, name in enumerate(PART_BONES):
+            if name in ("eyes", "eyebrows", "mouth", "hair_front"):
+                continue
             path = root / f"{name}.png"
             image = Image.new("RGBA", (64, 96), (0, 0, 0, 0))
             ImageDraw.Draw(image).rectangle((20 + index % 4, 20, 35, 70), fill=(200, 80, 90, 255))
@@ -72,6 +74,26 @@ class CharacterImportTests(unittest.TestCase):
             for part, definition in zip(actor.parts, data["parts"]):
                 self.assertEqual(part.skin.vertices[0].weights, ((definition["bind_bone"], 1.0),))
             self.assertEqual(actor.render({}, (64, 96), quality=1).size, (64, 96))
+
+    def test_optional_face_layers_bind_to_head(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "package"
+            root.mkdir()
+            self.make_package(root)
+            manifest_path = root / "character_manifest.json"
+            manifest = json.loads(manifest_path.read_text())
+            for name in ("eyes", "eyebrows", "mouth", "hair_front"):
+                image = Image.new("RGBA", (64, 96), (0, 0, 0, 0))
+                ImageDraw.Draw(image).ellipse((25, 30, 38, 40), fill=(20, 20, 20, 255))
+                image.save(root / f"{name}.png")
+                manifest["files"][f"layer:{name}"] = f"{name}.png"
+            manifest_path.write_text(json.dumps(manifest))
+            result = import_character_package(root, Path(directory) / "actor" / "character.json")
+            data = json.loads(result.read_text())
+            self.assertEqual(len(data["parts"]), 18)
+            actor = load_character(result)
+            for part in actor.parts[-4:]:
+                self.assertEqual(part.skin.vertices[0].weights, (("head", 1.0),))
 
     def test_import_uses_ai_joint_landmarks(self):
         with tempfile.TemporaryDirectory() as directory:
