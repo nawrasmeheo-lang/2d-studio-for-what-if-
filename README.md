@@ -94,3 +94,40 @@ The AI storyboard director can now place 1–8 named characters in a single shot
 ```
 
 Keep the default Character asset field set to a valid hero asset for compatibility with the current exporter. Every additional AI-generated character name must have a matching entry in the roster. Dialogue text and timing are preserved per character in each scene manifest, alongside speech-activity timing. Automatic per-character voice casting, generated dialogue audio, and lip-sync remain future work.
+
+
+### Locked character identity (visual + voice)
+
+For recurring characters, keep one imported character package and reuse it in every scene. The story adapter fingerprints every file beside the character JSON (including textures); a locked roster entry rejects package changes instead of silently allowing a redesigned face, outfit, or proportions. Create the initial lock with:
+
+```python
+from pathlib import Path
+from rig2d.character_identity import create_identity_lock
+import json
+
+root = Path("assets")
+lock = create_identity_lock(
+    "Ari", "characters/ari/character.json", root,
+    provider="openai", voice_id="alloy",
+)
+Path("ari.identity.json").write_text(json.dumps(lock, indent=2), encoding="utf-8")
+```
+
+Use the resulting entry as the roster value (repeat for every character):
+
+```json
+{
+  "Ari": {
+    "asset": "characters/ari/character.json",
+    "visual_fingerprint": "SHA256_FROM_THE_LOCK_CREATION_STEP",
+    "voice": {
+      "provider": "openai",
+      "voice_id": "alloy",
+      "stability": 0.8,
+      "similarity": 0.9
+    }
+  }
+}
+```
+
+The same locked visual fingerprint and voice casting are embedded in every generated scene manifest. If the character files change, planning stops until the owner deliberately creates a new lock. Legacy roster entries containing only an asset path remain supported but do not detect later visual changes. Voice profiles currently pin the intended provider and voice ID as production metadata; automatic per-character TTS generation, audio mixing, and lip-sync are not yet wired into the final MP4 exporter. A fixed voice ID helps consistency but cannot guarantee identical delivery across every generated line.
