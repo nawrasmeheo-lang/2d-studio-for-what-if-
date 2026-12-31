@@ -143,7 +143,8 @@ def build_generation_request(brief: CharacterBrief, character_id: str) -> dict[s
             "expression_sheet": "references/expressions.png",
             "views": {view: f"references/views/{view}.png" for view in VIEWS},
             "layers": {name: f"layers/{name}.png" for name in REQUIRED_LAYERS},
-            "optional_layers": {name: f"layers/{name}.png" for name in OPTIONAL_LAYERS},\n            "face_variant_layers": {name: f"layers/{name}.png" for name in FACE_VARIANT_LAYERS},
+            "optional_layers": {name: f"layers/{name}.png" for name in OPTIONAL_LAYERS},
+            "face_variant_layers": {name: f"layers/{name}.png" for name in FACE_VARIANT_LAYERS},
         },
         "notes": [
             "Reference images do not replace separate transparent layer files.",
