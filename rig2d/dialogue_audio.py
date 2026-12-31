@@ -63,7 +63,7 @@ def _merge_cues(path: Path, offset: float, fps: int = 24):
 
 def synthesize_manifest_dialogue(manifest_path: str | Path, output_dir: str | Path, *,
                                   provider_mode: str = "both", shot_offset: float = 0.0,
-                                  fps: int = 24) -> list[tuple[Path, float]]:
+                                  fps: int = 24, default_provider: str | None = None) -> list[tuple[Path, float]]:
     """Synthesize timed lines using each character's locked voice and update mouth cues.
 
     provider_mode='both' permits either provider per character; a locked voice provider
@@ -93,7 +93,7 @@ def synthesize_manifest_dialogue(manifest_path: str | Path, output_dir: str | Pa
         locked_provider = voice_profile.get("provider")
         if provider_mode != "both" and locked_provider and locked_provider != provider_mode:
             raise ValueError(f"voice provider lock for {name} is {locked_provider}, not {provider_mode}")
-        fallback_provider = (os.getenv("AI_TTS_PROVIDER") or os.getenv("AI_PROVIDER"))
+        fallback_provider = (default_provider or os.getenv("AI_TTS_PROVIDER") or os.getenv("AI_PROVIDER"))
         if provider_mode == "both" and not locked_provider and not fallback_provider:
             fallback_provider = ("openai" if os.getenv("OPENAI_API_KEY") else
                                  "gemini" if (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")) else
