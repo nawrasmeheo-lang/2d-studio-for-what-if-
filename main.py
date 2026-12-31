@@ -49,19 +49,149 @@ class Stage(QWidget):
 
 class Editor(QMainWindow):
     def __init__(self):
-        super().__init__(); self.setWindowTitle("What If Studio 2D"); self.resize(1280,860); self.keys={}
-        self.setStyleSheet("QMainWindow, QWidget { background: #101722; color: #e8eef7; font-size: 13px; } QGroupBox { border: 1px solid #2b3a4d; border-radius: 10px; margin-top: 12px; padding: 12px; font-weight: 600; } QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 6px; color: #73d5ff; } QPushButton { background: #24364b; color: #f3f7fb; border: 1px solid #3a526c; border-radius: 7px; padding: 8px 12px; } QPushButton:hover { background: #31516c; border-color: #73d5ff; } QLineEdit, QTextEdit, QComboBox { background: #182332; color: #f3f7fb; border: 1px solid #34465c; border-radius: 6px; padding: 7px; } QSlider::groove:horizontal { height: 6px; background: #34465c; border-radius: 3px; } QSlider::handle:horizontal { background: #73d5ff; width: 14px; margin: -5px 0; border-radius: 7px; } QScrollArea { border: none; }")
-        self.timer=QTimer(self); self.timer.timeout.connect(self.tick)
-        root=QWidget(); self.setCentralWidget(root); layout=QVBoxLayout(root)
-        splitter=QSplitter(Qt.Orientation.Vertical); layout.addWidget(splitter,1)
-        self.stage=Stage(); splitter.addWidget(self.stage)
-        scroll=QScrollArea(); scroll.setWidgetResizable(True); panel=QWidget(); panel_layout=QVBoxLayout(panel); scroll.setWidget(panel); splitter.addWidget(scroll)
-        toolbar=QHBoxLayout(); panel_layout.addLayout(toolbar)
-        for title,action in [("Keyframe",self.key),("Play / Pause",self.play),("Save",self.save),("Open",self.load)]:
-            b=QPushButton(title); b.clicked.connect(action); toolbar.addWidget(b)
-        self.slider=QSlider(Qt.Orientation.Horizontal); self.slider.setRange(0,240); self.slider.valueChanged.connect(self.seek); panel_layout.addWidget(self.slider)
-        self.status=QLabel("Frame 0 / 240"); panel_layout.addWidget(self.status)
-        self.build_ai_panel(panel_layout)
+        super().__init__()
+        self.setWindowTitle("What If Studio — 2D Animation")
+        self.resize(1440, 940)
+        self.keys = {}
+        self.setStyleSheet("""
+            QMainWindow, QWidget { background:#0b111b; color:#e7edf7; font-size:13px; }
+            QGroupBox { border:1px solid #29384b; border-radius:12px; margin-top:12px; padding:12px; font-weight:600; background:#111b29; }
+            QGroupBox::title { subcontrol-origin:margin; left:12px; padding:0 6px; color:#8bdcff; }
+            QPushButton { background:#1d2b3d; color:#edf4ff; border:1px solid #354a63; border-radius:8px; padding:8px 12px; }
+            QPushButton:hover { background:#2b4662; border-color:#79d8ff; }
+            QPushButton:pressed { background:#3a5b7a; }
+            QLineEdit, QTextEdit, QComboBox { background:#0d1724; color:#f3f7fb; border:1px solid #31445b; border-radius:7px; padding:8px; selection-background-color:#6255d9; }
+            QSlider::groove:horizontal { height:6px; background:#2c3d52; border-radius:3px; }
+            QSlider::handle:horizontal { background:#7bdcff; width:15px; margin:-5px 0; border-radius:7px; }
+            QScrollArea { border:0; background:transparent; }
+            QLabel#muted { color:#8192a8; }
+        """)
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.tick)
+        root = QWidget()
+        self.setCentralWidget(root)
+        layout = QVBoxLayout(root)
+        layout.setContentsMargins(18, 14, 18, 14)
+        layout.setSpacing(12)
+
+        header = QHBoxLayout()
+        brand = QLabel("✦  WHAT IF STUDIO")
+        brand.setStyleSheet("font-size:20px;font-weight:800;letter-spacing:2px;color:#f5f8ff;")
+        subtitle = QLabel("2D ANIMATION WORKSPACE  /  UNTITLED EPISODE")
+        subtitle.setObjectName("muted")
+        header.addWidget(brand)
+        header.addSpacing(14)
+        header.addWidget(subtitle)
+        header.addStretch(1)
+        self.save_state = QLabel("●  WORKSPACE READY")
+        self.save_state.setStyleSheet("color:#79dfb0;font-weight:600;")
+        header.addWidget(self.save_state)
+        settings_btn = QPushButton("⚙ Settings")
+        settings_btn.clicked.connect(self.show_settings)
+        header.addWidget(settings_btn)
+        export_btn = QPushButton("Export episode  ↗")
+        export_btn.setStyleSheet("QPushButton{background:#6555d9;border:0;font-weight:700;padding:9px 16px;} QPushButton:hover{background:#7969ed;}")
+        export_btn.clicked.connect(self.ai_render_episode)
+        header.addWidget(export_btn)
+        layout.addLayout(header)
+
+        toolbar = QHBoxLayout()
+        for title, action in [("Select", lambda: self.tool_status("Select tool")),
+                              ("Rig", lambda: self.tool_status("Rig tool")),
+                              ("Draw", lambda: self.tool_status("Draw tool")),
+                              ("◆ Keyframe", self.key),
+                              ("▶ / Pause", self.play),
+                              ("Open project", self.load),
+                              ("Save project", self.save)]:
+            button = QPushButton(title)
+            button.clicked.connect(action)
+            toolbar.addWidget(button)
+        toolbar.addStretch(1)
+        self.scene_select = QComboBox()
+        self.scene_select.addItems(["Scene 01 — The hidden doorway", "Scene 02 — A light in the woods", "Scene 03 — The discovery"])
+        self.scene_select.currentIndexChanged.connect(self.change_scene)
+        toolbar.addWidget(QLabel("SCENE"))
+        toolbar.addWidget(self.scene_select)
+        layout.addLayout(toolbar)
+
+        workspace = QSplitter(Qt.Orientation.Horizontal)
+        workspace.setChildrenCollapsible(False)
+        self.stage = Stage()
+        self.stage.setMinimumSize(500, 360)
+        workspace.addWidget(self.stage)
+        ai_scroll = QScrollArea()
+        ai_scroll.setWidgetResizable(True)
+        ai_scroll.setMinimumWidth(330)
+        ai_scroll.setMaximumWidth(440)
+        ai_panel = QWidget()
+        ai_layout = QVBoxLayout(ai_panel)
+        ai_layout.setContentsMargins(4, 4, 4, 4)
+        self.build_ai_panel(ai_layout)
+        ai_scroll.setWidget(ai_panel)
+        workspace.addWidget(ai_scroll)
+        workspace.setStretchFactor(0, 1)
+        workspace.setStretchFactor(1, 0)
+        workspace.setSizes([1000, 390])
+        layout.addWidget(workspace, 1)
+
+        timeline = QGroupBox("ANIMATION TIMELINE")
+        timeline_layout = QVBoxLayout(timeline)
+        timeline_header = QHBoxLayout()
+        self.status = QLabel("Frame 0 / 240  ·  24 FPS")
+        self.status.setObjectName("muted")
+        timeline_header.addWidget(self.status)
+        timeline_header.addStretch(1)
+        add_track_btn = QPushButton("＋ Add track")
+        add_track_btn.clicked.connect(self.add_timeline_track)
+        timeline_header.addWidget(add_track_btn)
+        timeline_layout.addLayout(timeline_header)
+        self.track_list = QVBoxLayout()
+        self.track_list.setSpacing(5)
+        for name, color in [("Environment", "#36c99a"), ("Character · Fox", "#9b87ff"),
+                            ("Face & expressions", "#ef85b5"), ("Narration", "#68bce8")]:
+            self.add_track_row(name, color)
+        timeline_layout.addLayout(self.track_list)
+        frame_row = QHBoxLayout()
+        frame_row.addWidget(QLabel("00:00"))
+        self.slider = QSlider(Qt.Orientation.Horizontal)
+        self.slider.setRange(0, 240)
+        self.slider.valueChanged.connect(self.seek)
+        frame_row.addWidget(self.slider, 1)
+        self.frame_label = QLabel("00:01")
+        frame_row.addWidget(self.frame_label)
+        timeline_layout.addLayout(frame_row)
+        layout.addWidget(timeline)
+        self.statusBar().showMessage("Ready — select a scene or start animating")
+    
+    def tool_status(self, message):
+        self.statusBar().showMessage(message, 2500)
+
+    def show_settings(self):
+        QMessageBox.information(self, "Workspace settings",
+            "Canvas: 1920 × 1080\\nFrame rate: 24 FPS\\nAI providers: OpenAI / Gemini\\nAPI keys are read from environment variables.")
+
+    def change_scene(self, index):
+        self.statusBar().showMessage(f"Scene {index + 1} selected", 2500)
+        self.slider.setValue(0)
+
+    def add_track_row(self, name, color):
+        row = QHBoxLayout()
+        dot = QLabel("●")
+        dot.setStyleSheet(f"color:{color};font-size:11px;")
+        label = QLabel(name)
+        label.setMinimumWidth(155)
+        bar = QLabel("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+        bar.setStyleSheet(f"color:{color};background:#172536;border-radius:5px;padding:4px;")
+        row.addWidget(dot)
+        row.addWidget(label)
+        row.addWidget(bar, 1)
+        self.track_list.addLayout(row)
+
+    def add_timeline_track(self):
+        count = self.track_list.count() + 1
+        self.add_track_row(f"New layer {count}", "#e6b45e")
+        self.statusBar().showMessage("Timeline layer added", 2500)
+
     def build_ai_panel(self, parent):
         group=QGroupBox("AI Studio — OpenAI / Gemini"); form=QFormLayout(group)
         self.provider=QComboBox(); self.provider.addItems(["openai","gemini"]); self.provider.setCurrentText(os.getenv("AI_PROVIDER","openai"))
@@ -195,14 +325,16 @@ class Editor(QMainWindow):
         self.run_ai(work)
 
     def key(self):
-        self.keys[self.slider.value()]={k:v[:] for k,v in self.stage.pose.items()}; self.status.setText("Keyframe "+str(self.slider.value()))
+        self.keys[self.slider.value()] = {k: v[:] for k, v in self.stage.pose.items()}
+        self.status.setText(f"Frame {self.slider.value()} / 240  ·  {len(self.keys)} keyframes")
+        self.statusBar().showMessage(f"Keyframe added at frame {self.slider.value()}", 2500)
     def seek(self,f):
         frames=sorted(self.keys)
         if frames:
             a=max((k for k in frames if k<=f),default=frames[0]); b=min((k for k in frames if k>=f),default=frames[-1]); t=(f-a)/(b-a) if a!=b else 0
             for k in self.stage.pose:
                 va,vb=self.keys[a][k],self.keys[b][k]; self.stage.pose[k]=[va[i]+(vb[i]-va[i])*t for i in range(3)]
-        self.stage.update(); self.status.setText(f"Frame {f} / 240 | Keys {len(frames)}")
+        self.stage.update(); self.status.setText(f"Frame {f} / 240  ·  {len(frames)} keyframes"); self.frame_label.setText(f"00:{f//24:02d}:{f%24:02d}")
     def play(self):
         if self.timer.isActive(): self.timer.stop()
         else: self.timer.start(42)
