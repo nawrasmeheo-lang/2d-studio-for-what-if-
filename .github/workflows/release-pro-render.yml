@@ -1,0 +1,56 @@
+name: Release Pro Render preview
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (without the v prefix)"
+        required: true
+        default: "0.1.0"
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pro-render-release
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install build tools
+        run: python -m pip install --upgrade pip maturin Pillow
+      - name: Check Rust formatting
+        working-directory: addons/pro-render/native
+        run: cargo fmt --all -- --check
+      - name: Compile Direct2D and Direct3D 11 backend
+        working-directory: addons/pro-render/native
+        run: cargo check --all-targets
+      - name: Build Windows x64 wheel
+        run: maturin build --manifest-path addons/pro-render/native/Cargo.toml --release --out dist
+      - name: Install wheel
+        shell: bash
+        run: python -m pip install dist/*.whl
+      - name: Test native renderer
+        run: python -m unittest discover -s tests -p test_pro_render_native_windows.py
+      - name: Test Python renderer contract and fallback
+        run: python -m unittest discover -s tests -p test_pro_render_backend.py
+      - name: Publish GitHub prerelease
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ inputs.version }}
+          name: Pro Render v${{ inputs.version }}
+          body_path: addons/pro-render/CHANGELOG.md
+          files: dist/*.whl
+          draft: false
+          prerelease: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
