@@ -639,7 +639,7 @@ class Editor(QMainWindow):
         form.addRow("Character asset (relative to environment folder)",charrow)
         self.character_roster=QLineEdit(); rosterrow=QHBoxLayout(); rosterrow.addWidget(self.character_roster)
         rosterbtn=QPushButton("Browse roster JSON"); rosterbtn.clicked.connect(lambda:self.pick_file(self.character_roster,"JSON files (*.json)")); rosterrow.addWidget(rosterbtn)
-        form.addRow("Character roster (name to asset paths, optional)",rosterrow)
+        form.addRow("Character roster (name to asset / voice identity, optional)",rosterrow)
         storybtn=QPushButton("AI: Plan story into scenes"); storybtn.clicked.connect(self.ai_plan_story); form.addRow(storybtn)
         self.image_prompt=QLineEdit(); self.image_prompt.setPlaceholderText("Describe an original 2D background or concept image")
         form.addRow("Image prompt",self.image_prompt)
@@ -749,8 +749,11 @@ class Editor(QMainWindow):
             try:
                 roster_file = Path(roster_path).expanduser()
                 character_assets = json.loads(roster_file.read_text(encoding="utf-8"))
-                if not isinstance(character_assets, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in character_assets.items()):
-                    raise ValueError("roster must map character names to relative asset paths")
+                if not isinstance(character_assets, dict) or not all(
+                    isinstance(k, str) and (isinstance(v, str) or
+                    (isinstance(v, dict) and isinstance(v.get("asset"), str)))
+                    for k, v in character_assets.items()):
+                    raise ValueError("roster must map character names to asset paths or identity records")
             except Exception as exc:
                 QMessageBox.warning(self, "Invalid character roster", str(exc)); return
         if narration and not Path(narration).is_file():
