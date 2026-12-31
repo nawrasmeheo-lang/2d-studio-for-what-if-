@@ -48,6 +48,7 @@ def plan_story(
     seconds_per_scene: float = 4.0,
     character_id: str = "hero",
     ai_provider: str | None = None,
+    target_shots: int | None = None,
 ) -> list[Path]:
     """Create one validated scene manifest per sentence in a story.
 
@@ -62,7 +63,9 @@ def plan_story(
     if not isinstance(environment_manifests, dict) or not environment_manifests:
         raise ValueError("at least one environment manifest is required")
 
-    directed = (direct_story_with_ai(story, seconds_per_scene, provider=ai_provider)
+    if target_shots is not None and not ai_provider:
+        raise ValueError("AI provider is required to generate a target number of long-form story shots")
+    directed = (direct_story_with_ai(story, seconds_per_scene, provider=ai_provider, target_shots=target_shots)
                 if ai_provider else direct_story(story, seconds_per_scene))
     outputs: list[Path] = []
     for index, shot in enumerate(directed, start=1):
