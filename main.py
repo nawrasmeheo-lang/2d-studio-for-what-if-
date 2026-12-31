@@ -348,14 +348,53 @@ class Editor(QMainWindow):
         else: self.timer.start(42)
     def tick(self): self.slider.setValue((self.slider.value()+1)%241)
     def save(self):
-        f,_=QFileDialog.getSaveFileName(self,"Save","","What If (*.whatif)")
-        if f:
-            with open(f,"w",encoding="utf-8") as out: json.dump({"pose":self.stage.pose,"keys":self.keys},out)
+        path, _ = QFileDialog.getSaveFileName(self, "Save project", "", "What If Project (*.whatif)")
+        if not path: return
+        self.scene_keys[str(self.scene_select.currentIndex())] = self.keys
+        data = {"format": "what-if-studio", "version": 2, "fps": 24, "frame_count": 240, "active_scene": self.scene_select.currentIndex(), "pose": self.stage.pose, "scenes": {k: {"keys": v} for k, v in self.scene_keys.items()}}
+        try:
+            Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+            self.save_state.setText("●  PROJECT SAVED")
+        except (OSError, TypeError, ValueError) as exc:
+            QMessageBox.critical(self, "Save failed", str(exc))
+
     def load(self):
-        f,_=QFileDialog.getOpenFileName(self,"Open","","What If (*.whatif)")
-        if f:
-            with open(f,encoding="utf-8") as src: d=json.load(src)
-            self.stage.pose=d["pose"]; self.keys={int(k):v for k,v in d["keys"].items()}; self.stage.update()
+        path, _ = QFileDialog.getOpenFileName(self, "Open project", "", "What If Project (*.whatif)")
+        if not path: return
+        try:
+            data = json.loads(Path(path).read_text(encoding="utf-8"))
+            if not isinstance(data, dict): raise ValueError("Invalid project format")
+            pose = data.get("pose", DEFAULT)
+            if not isinstance(pose, dict) or set(pose) != set(DEFAULT): raise ValueError("Invalid character pose")
+            for joint, values in pose.items():
+                if not isinstance(values, list) or len(values) != 3 or not all(isinstance(v, (int, float)) for v in values): raise ValueError("Invalid pose values: " + joint)
+            scenes = {}
+            raw_scenes = data.get("scenes", {})
+            if not isinstance(raw_scenes, dict): raise ValueError("Invalid scene data")
+            for scene, payload in raw_scenes.items():
+                raw_keys = payload.get("keys", {}) if isinstance(payload, dict) else {}
+                if not isinstance(raw_keys, dict): raise ValueError("Invalid keyframes")
+                parsed = {}
+                for frame, frame_pose in raw_keys.items():
+                    number = int(frame)
+                    if number < 0 or number > 10000 or not isinstance(frame_pose, dict) or set(frame_pose) != set(DEFAULT): raise ValueError("Invalid keyframe: " + str(frame))
+                    for joint, values in frame_pose.items():
+                        if not isinstance(values, list) or len(values) != 3 or not all(isinstance(v, (int, float)) for v in values): raise ValueError("Invalid keyframe pose: " + joint)
+                    parsed[number] = frame_pose
+                scenes[str(scene)] = parsed
+            if not scenes and isinstance(data.get("keys"), dict): scenes["0"] = {int(k): v for k, v in data["keys"].items()}
+            active = max(0, min(int(data.get("active_scene", 0)), self.scene_select.count() - 1))
+            self.scene_select.blockSignals(True)
+            self.scene_select.setCurrentIndex(active)
+            self.scene_select.blockSignals(False)
+            self.scene_keys = scenes
+            self.keys = scenes.get(str(active), {})
+            self.stage.pose = {k: list(v) for k, v in pose.items()}
+            self.slider.setValue(0)
+            self.seek(0)
+            self.save_state.setText("●  PROJECT LOADED")
+        except (OSError, json.JSONDecodeError, TypeError, ValueError, KeyError) as exc:
+            QMessageBox.critical(self, "Open failed", str(exc))
 
 if __name__=="__main__":
     app=QApplication(sys.argv); win=Editor(); win.show(); sys.exit(app.exec())
