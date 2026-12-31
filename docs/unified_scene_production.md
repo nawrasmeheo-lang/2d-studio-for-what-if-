@@ -1,0 +1,34 @@
+# Universal 2D scene production
+
+The current rendering path is deliberately independent of a game engine.
+
+## Pipeline API
+
+- `load_scene(path)` loads the version-1 JSON scene manifest.
+- `EnvironmentRenderer(root)` loads environment layer images.
+- `build_scene_session(scene, renderer, actor_players, viewport)` binds character players to scene anchors.
+- `UnifiedSceneSession.frame(time, camera, viewport, plan)` produces one RGBA frame.
+- `produce_scene(...)` streams the complete scene to MP4 through FFmpeg.
+
+The production adapter expects `actor_players` to map each scene actor ID to a player exposing `frame(time, size, quality, safe)` and optionally `reset()`.
+
+## Frame effects
+
+`FramePlan` accepts:
+- `LightingPlan`: ambient color, point lights and final grade.
+- `SoftShadowSurface`: world-space light and occluders, plus depth and feather.
+- `EffectLayer`: atmosphere or particle style at a chosen depth.
+
+The compositor sorts surfaces from lower depth (farther) to higher depth (nearer). Equal-depth layers preserve insertion order. Actor and effect frames must match the viewport dimensions.
+
+## Video export
+
+`produce_scene` streams frames to FFmpeg; it does not retain the episode in RAM. H.264 output requires even viewport dimensions and FFmpeg on PATH. Dialogue is a sequence of `(wav_path, start_seconds)`; WAV inputs are passed to the existing audio mixer. The caller supplies character animation players and camera keyframes.
+
+## Current limitations
+
+- Point-light shading is screen-space and does not yet calculate per-pixel occlusion from arbitrary character silhouettes.
+- Shadow geometry is supplied as line-segment occluders; automatic silhouette extraction is not implemented.
+- Fog and particles are procedural overlays, not volumetric effects.
+- This path is not yet the default route in the legacy story-only `generate.py` GUI.
+- The full CI suite is being repaired; a green run is required before calling this production-ready.
