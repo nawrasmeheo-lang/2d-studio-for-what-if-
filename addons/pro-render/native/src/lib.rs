@@ -87,11 +87,10 @@ mod windows_renderer {
         commands: &[(u8, f32, f32, f32, f32, u8, u8, u8, u8)],
     ) -> windows::core::Result<(Vec<u8>, &'static str)> {
         let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-        let _apartment = match com {
-            Ok(()) => ComApartment { owned: true },
-            Err(error) if error.code() == RPC_E_CHANGED_MODE => ComApartment { owned: false },
-            Err(error) => return Err(error),
-        };
+        if com.is_err() && com != RPC_E_CHANGED_MODE {
+            return Err(windows::core::Error::from(com));
+        }
+        let _apartment = ComApartment { owned: com.is_ok() };
 
         let (d3d, feature_level) = create_device()?;
         let dxgi: IDXGIDevice = d3d.cast()?;
