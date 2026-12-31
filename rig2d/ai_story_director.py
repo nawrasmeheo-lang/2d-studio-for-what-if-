@@ -47,7 +47,7 @@ Each shot must contain background (throne, forest, city, dark), mood
 Each actor: name (stable character name), action (idle/run/walk/jump/attack/hurt/sit),
 expression (neutral/happy/sad/angry/surprised/scared), start=[x,y], end=[x,y]
 with normalized coordinates 0..1, speech=[] or [start,end,level] arrays,
-and dialogue=[] or objects {text,start,end}. Dialogue text must be natural spoken lines;
+and dialogue=[] or objects with text, start, and end keys. Dialogue text must be natural spoken lines;
 start/end must be within 0..{seconds}. Speech levels must be within 0..1.
 
 CONTINUITY FROM PREVIOUS SHOTS:
