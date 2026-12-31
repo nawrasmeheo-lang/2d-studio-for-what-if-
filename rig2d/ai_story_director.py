@@ -1,4 +1,4 @@
-"""LLM-backed story director with strict validation and deterministic fallback boundary."""
+"""LLM-backed long-form storyboard director with strict shot validation."""
 from __future__ import annotations
 
 from scene_engine import plan_scene
@@ -7,58 +7,92 @@ from .ai_text import generate_json
 _ALLOWED_PLACES = {"throne", "forest", "city", "dark"}
 _ALLOWED_ACTIONS = {"idle", "run", "walk", "jump", "attack", "hurt", "sit"}
 _ALLOWED_EXPRESSIONS = {"neutral", "happy", "sad", "angry", "surprised", "scared"}
+MAX_SHOTS_PER_REQUEST = 20
 
 
-def direct_story_with_ai(story: str, seconds: float = 4.0, *, provider: str | None = None):
-    """Turn a story into scene_engine-compatible scenes using OpenAI or Gemini."""
+def direct_story_with_ai(story: str, seconds: float = 4.0, *, provider: str | None = None,
+                         target_shots: int | None = None):
+    """Turn a story into a continuous sequence of validated shots.
+
+    Long episodes are requested in small batches to avoid one enormous model response.
+    The previous batch is summarized into continuity notes for the next request.
+    """
     if not isinstance(story, str) or not story.strip():
         raise ValueError("Story is empty")
     if seconds <= 0:
         raise ValueError("seconds must be positive")
-    prompt = f"""You are a professional 2D animation storyboard director.
-Convert the story below into a JSON object with one key "scenes", an array of shots.
-Each shot must contain: background (one of throne, forest, city, dark), mood
-(one of calm, tense, impact, dark), and actors (array with exactly one hero actor).
+    if target_shots is not None and (not isinstance(target_shots, int) or target_shots < 1):
+        raise ValueError("target_shots must be a positive integer")
+    total = target_shots or 1
+    batch_size = min(total, MAX_SHOTS_PER_REQUEST)
+    scenes = []
+    continuity = "This is the beginning of the story; establish the world and characters."
+    for offset in range(0, total, batch_size):
+        count = min(batch_size, total - offset)
+        first = offset + 1
+        last = offset + count
+        prompt = f"""You are a professional 2D animation feature-film storyboard director.
+Create exactly {count} consecutive shots, numbered conceptually {first} through {last},
+for a larger story. Each shot is one distinct visual beat, not a repeated still.
+Maintain cause-and-effect, character motivation, escalating stakes, emotional variety,
+and continuity. Use establishing shots, reactions, movement, discoveries, conflict,
+and transitions as appropriate. Do not resolve the entire story early.
+
+Return a JSON object with one key "scenes", an array containing EXACTLY {count} shots.
+Each shot must contain background (throne, forest, city, dark), mood
+(calm, tense, impact, dark), and actors (array with exactly one hero actor).
 Each actor: name="hero", action (idle/run/walk/jump/attack/hurt/sit),
 expression (neutral/happy/sad/angry/surprised/scared), start=[x,y], end=[x,y]
-with normalized coordinates 0..1, and speech=[] or an array of [start,end,level]
-where times are within 0..{seconds} and level is 0..1.
-Make a distinct shot for each meaningful beat, preserve story order, infer camera-
-friendly movement and facial emotion. Output JSON only.
-STORY:
-{story}"""
-    result = generate_json(prompt, provider=provider)
-    shots = result.get("scenes")
-    if not isinstance(shots, list) or not shots:
-        raise ValueError("AI director response must contain a non-empty scenes array")
-    scenes = []
-    for index, shot in enumerate(shots):
-        if not isinstance(shot, dict):
-            raise ValueError(f"AI shot {index + 1} must be an object")
-        background = shot.get("background")
-        mood = shot.get("mood", "calm")
-        actors = shot.get("actors")
-        if background not in _ALLOWED_PLACES or mood not in {"calm", "tense", "impact", "dark"}:
-            raise ValueError(f"AI shot {index + 1} has an unsupported background or mood")
-        if not isinstance(actors, list) or not actors:
-            raise ValueError(f"AI shot {index + 1} must contain actors")
-        safe_actors = []
-        for actor in actors:
+with normalized coordinates 0..1, and speech=[] or [start,end,level] arrays.
+Speech times must be within 0..{seconds}, level 0..1.
+
+CONTINUITY FROM PREVIOUS SHOTS:
+{continuity}
+
+FULL STORY (do not contradict it):
+{story}
+
+Output JSON only. No markdown or commentary."""
+        result = generate_json(prompt, provider=provider)
+        shots = result.get("scenes")
+        if not isinstance(shots, list) or len(shots) != count:
+            actual = len(shots) if isinstance(shots, list) else "invalid"
+            raise ValueError(f"AI director batch {first}-{last} must contain exactly {count} shots; received {actual}")
+        batch_summaries = []
+        for local_index, shot in enumerate(shots):
+            index = first + local_index
+            if not isinstance(shot, dict):
+                raise ValueError(f"AI shot {index} must be an object")
+            background = shot.get("background")
+            mood = shot.get("mood", "calm")
+            actors = shot.get("actors")
+            if background not in _ALLOWED_PLACES or mood not in {"calm", "tense", "impact", "dark"}:
+                raise ValueError(f"AI shot {index} has an unsupported background or mood")
+            if not isinstance(actors, list) or len(actors) != 1:
+                raise ValueError(f"AI shot {index} must contain exactly one hero actor")
+            actor = actors[0]
             if not isinstance(actor, dict):
-                raise ValueError("AI actor must be an object")
+                raise ValueError(f"AI actor in shot {index} must be an object")
             action = actor.get("action", "idle")
             expression = actor.get("expression", "neutral")
             if action not in _ALLOWED_ACTIONS or expression not in _ALLOWED_EXPRESSIONS:
-                raise ValueError("AI actor contains an unsupported action or expression")
+                raise ValueError(f"AI actor in shot {index} contains an unsupported action or expression")
             start, end = actor.get("start", [0.5, 0.8]), actor.get("end", [0.5, 0.8])
             for point in (start, end):
                 if (not isinstance(point, list) or len(point) != 2 or
                     any(not isinstance(v, (int, float)) or not 0 <= v <= 1 for v in point)):
-                    raise ValueError("AI actor positions must be normalized [x,y] pairs")
+                    raise ValueError(f"AI actor positions in shot {index} must be normalized [x,y] pairs")
             speech = actor.get("speech", [])
             if not isinstance(speech, list):
-                raise ValueError("AI actor speech must be an array")
-            safe_actors.append({"name": "hero", "action": action, "expression": expression,
-                                "start": tuple(start), "end": tuple(end), "speech": speech})
-        scenes.append(plan_scene(background, seconds, safe_actors, mood))
+                raise ValueError(f"AI speech in shot {index} must be an array")
+            for line in speech:
+                if (not isinstance(line, list) or len(line) != 3 or
+                    any(not isinstance(v, (int, float)) for v in line) or
+                    not 0 <= line[0] <= line[1] <= seconds or not 0 <= line[2] <= 1):
+                    raise ValueError(f"AI speech timing in shot {index} is invalid")
+            safe_actor = {"name": "hero", "action": action, "expression": expression,
+                          "start": tuple(start), "end": tuple(end), "speech": speech}
+            scenes.append(plan_scene(background, seconds, [safe_actor], mood))
+            batch_summaries.append(f"shot {index}: {background}, {mood}, {action}, {expression}")
+        continuity = "Already established; continue after these events without restarting:\\n" + "\\n".join(batch_summaries[-8:])
     return scenes
