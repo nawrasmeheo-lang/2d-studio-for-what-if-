@@ -130,7 +130,8 @@ def plan_story(
                 "expression": expression, "priority": 1,
             }]
             actors_manifest.append({
-                "id": _slug(actor_name) + "_" + str(actor_index + 1),\n                "character_name": actor_name,
+                "id": _slug(actor_name) + "_" + str(actor_index + 1),
+                "character_name": actor_name,
                 "asset": actor_rel, "anchor": actor_anchor,
                 "scale": 1.0, "z": float(actor_index + 1),
                 "motion": motion, "face_events": face_events,
