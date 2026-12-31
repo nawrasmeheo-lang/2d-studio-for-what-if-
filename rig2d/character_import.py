@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 from pathlib import Path
 from typing import Mapping
 
@@ -124,8 +125,6 @@ def import_character_package(package_dir: str | Path, output_path: str | Path,
     if errors:
         raise ValueError("invalid character manifest: " + "; ".join(errors))
     files = manifest["files"]
-    # Reference views are required deliverables too; fail early if the provider
-    # returned only layers and silently omitted the identity references.
     for view in VIEWS:
         view_path = _safe_package_file(root, files[f"view:{view}"])
         if not view_path.is_file():
@@ -134,7 +133,7 @@ def import_character_package(package_dir: str | Path, output_path: str | Path,
             image.verify()
 
     dimensions = None
-    parts = []
+    source_parts = []
     for z, name in enumerate(REQUIRED_LAYERS):
         path = _safe_package_file(root, files[f"layer:{name}"])
         if not path.is_file():
@@ -148,26 +147,30 @@ def import_character_package(package_dir: str | Path, output_path: str | Path,
             raise ValueError(f"layer {name} has size {image.size}; expected {dimensions}")
         if image.getchannel("A").getbbox() is None:
             raise ValueError(f"generated layer {name} is fully transparent")
-        parts.append({"name": name, "source": path, "z": z, "step": step,
-                      "bind_bone": PART_BONES[name]})
+        source_parts.append((name, path, z))
     width, height = dimensions
     supplied = landmarks if landmarks is not None else manifest.get("landmarks")
     bones = build_humanoid_bones(width, height, supplied)
+
     output = Path(output_path).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
-    rebased_parts = []
-    for part in parts:
-        relative = Path(os.path.relpath(part["source"], output.parent)).as_posix()
-        rebased_parts.append({
-            "name": part["name"], "texture": relative, "z": part["z"],
-            "step": part["step"], "bind_bone": part["bind_bone"],
+    texture_dir = output.parent / "textures"
+    texture_dir.mkdir(parents=True, exist_ok=True)
+    parts = []
+    for name, source, z in source_parts:
+        destination = texture_dir / f"{name}.png"
+        if source != destination.resolve():
+            shutil.copy2(source, destination)
+        parts.append({
+            "name": name, "texture": f"textures/{name}.png", "z": z,
+            "step": step, "bind_bone": PART_BONES[name],
         })
     character = {
         "version": 1, "character_id": manifest["character_id"],
         "identity": manifest["identity_lock"],
         "canvas": {"width": width, "height": height},
         "rig_source": "ai_landmarks" if supplied else "proportion_template",
-        "bones": bones, "parts": rebased_parts,
+        "bones": bones, "parts": parts,
     }
     output.write_text(json.dumps(character, ensure_ascii=False, indent=2), encoding="utf-8")
     return output
