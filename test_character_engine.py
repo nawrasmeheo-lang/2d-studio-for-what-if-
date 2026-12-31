@@ -9,7 +9,7 @@ class CharacterTests(unittest.TestCase):
                 f=character_frame(action,t)
                 self.assertEqual(len(f["joints"]),8)
                 self.assertTrue(all(math.isfinite(x) for x in f["joints"].values()))
-                self.assertEqual(len(skeleton(f)),10)
+                self.assertEqual(len(skeleton(f)),11)
     def test_gait_opposition(self):
         p,_=gait(math.pi/2)
         self.assertAlmostEqual(p[0],-p[1])
