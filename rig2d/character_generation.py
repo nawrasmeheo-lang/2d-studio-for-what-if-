@@ -9,7 +9,7 @@ from typing import Any
 
 
 VIEWS = ("front", "three_quarter", "side", "back")
-EXPRESSIONS = ("neutral", "happy", "sad", "angry", "surprised", "scared")
+EXPRESSIONS = ("neutral", "happy", "sad", "angry", "surprised", "scared", "talking")
 REQUIRED_LANDMARKS = (
     "hip_center", "neck", "head_center",
     "shoulder_left", "elbow_left", "wrist_left",
