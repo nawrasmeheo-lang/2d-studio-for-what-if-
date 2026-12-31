@@ -15,7 +15,7 @@ class MultiCharacterAdapterTests(unittest.TestCase):
             root = Path(directory)
             (root / "environment.json").write_text(json.dumps({
                 "version": 1, "size": [640, 360], "layers": [],
-                "anchors": {"center": [320, 180]}
+                "anchors": {"left": [64, 288], "center": [320, 288], "right": [576, 180]}
             }), encoding="utf-8")
             for filename in ("hero.json", "mage.json", "dragon.json"):
                 (root / filename).write_text("{}", encoding="utf-8")
@@ -41,6 +41,7 @@ class MultiCharacterAdapterTests(unittest.TestCase):
                              ["ari_1", "mira_2", "dragon_3"])
             self.assertEqual([actor.asset for actor in scene.actors],
                              ["mage.json", "hero.json", "dragon.json"])
+            self.assertEqual([actor.anchor for actor in scene.actors], ["left", "center", "right"])
             self.assertEqual(len(scene.actors[0].motion), 1)
             self.assertEqual(scene.actors[0].face_events[0].expression, "scared")
             data = json.loads(outputs[0].read_text(encoding="utf-8"))
