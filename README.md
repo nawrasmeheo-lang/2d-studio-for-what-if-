@@ -20,6 +20,22 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
+## Generate and rig original AI characters
+
+Create a brief JSON and run `python make_character_request.py brief.json hero generated/hero`
+to produce a provider-neutral prompt and output manifest. After your image
+provider exports the requested separate transparent layers and
+`character_manifest.json`, run
+`python import_character.py generated/hero characters/hero/character.json`.
+The importer builds a 15-bone rig, binds the body and face layers, checks
+joint coverage and layer depth, and writes a loadable Rig2D character.
+Expression-specific eye/brow/mouth layers can be selected with
+`character.render(..., expression="happy")` or timed with
+`ExpressionEvent` cues. See [AI character rigging](docs/ai_character_rigging.md).
+
+The generation request is provider-neutral: the image-provider adapter that
+actually submits prompts and retrieves layer files is a separate integration.
+
 ## Turn a story into scene manifests
 
 The offline story director can split an Arabic/English text story into sentence-sized shots and map supported walk/run/jump cues into the procedural motion system:
