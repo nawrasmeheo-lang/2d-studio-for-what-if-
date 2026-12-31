@@ -88,11 +88,11 @@ def load_character(path):
             raise ValueError("z must be integer")
         expression = p.get("expression")
         face_feature = p.get("face_feature")
-        if (expression is None) != (face_feature is None):
-            raise ValueError("expression and face_feature must be supplied together")
-        if expression is not None:
+        if expression is not None or face_feature is not None:
             from .character_generation import EXPRESSIONS, FACE_FEATURES
-            if expression not in EXPRESSIONS or face_feature not in FACE_FEATURES:
+            if face_feature not in FACE_FEATURES:
+                raise ValueError("invalid face feature metadata")
+            if expression is not None and expression not in EXPRESSIONS:
                 raise ValueError("invalid face expression layer metadata")
         parts.append(Part(image, skin, rig, z, p.get("visible", True), opacity,
                           name, expression, face_feature))
