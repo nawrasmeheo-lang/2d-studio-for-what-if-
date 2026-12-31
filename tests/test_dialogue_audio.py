@@ -58,8 +58,8 @@ class DialogueAudioTests(unittest.TestCase):
             self.assertEqual(saved["actors"][0]["face_events"][0]["expression"], "talking")
             visemes = saved["actors"][0]["phonemes"]
             self.assertGreater(len(visemes), 3)
-            self.assertEqual(visemes[0]["start"], 9.25)
-            self.assertEqual(visemes[-1]["end"], 11.25)
+            self.assertEqual(visemes[0]["start"], 1.25)
+            self.assertEqual(visemes[-1]["end"], 3.25)
             self.assertTrue(all(v["shape"] in VISEME_SHAPES for v in visemes))
 
     def test_locked_provider_conflict_is_rejected(self):
