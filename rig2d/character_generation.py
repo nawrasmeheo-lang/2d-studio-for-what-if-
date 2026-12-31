@@ -94,7 +94,9 @@ OUTPUT C — ANIMATION SOURCE PARTS:
 Create separate RGBA transparent PNG layers, all registered to the same
 canvas of {brief.canvas[0]}x{brief.canvas[1]} pixels and the same character
 coordinate system. Required parts: {", ".join(REQUIRED_LAYERS)}.
-When possible, also deliver separate optional face layers: {", ".join(OPTIONAL_LAYERS)}.\nFor facial animation, deliver eyes, eyebrows and mouth as separate RGBA\ntransparent layers for EVERY expression, named: {", ".join(FACE_VARIANT_LAYERS)}.\nEach variant must align exactly to the same canvas and head landmarks.
+When possible, also deliver separate optional face layers: {", ".join(OPTIONAL_LAYERS)}
+For facial animation, deliver eyes, eyebrows and mouth as separate RGBA
+transparent layers for EVERY expression, named: {", ".join(FACE_VARIANT_LAYERS)}.\nEach variant must align exactly to the same canvas and head landmarks.
 Parts must have clean edges, sensible overlap at joints, and hidden overlap
 pixels under joints to prevent gaps during rotation. Do not bake shadows,
 background, or a floor into character layers.
@@ -133,7 +135,8 @@ def build_generation_request(brief: CharacterBrief, character_id: str) -> dict[s
         "required_expressions": list(EXPRESSIONS),
         "required_landmarks": list(REQUIRED_LANDMARKS),
         "required_layers": list(REQUIRED_LAYERS),
-        "optional_layers": list(OPTIONAL_LAYERS),\n        "face_variant_layers": list(FACE_VARIANT_LAYERS),
+        "optional_layers": list(OPTIONAL_LAYERS),
+        "face_variant_layers": list(FACE_VARIANT_LAYERS),
         "prompt": build_character_prompt(brief),
         "deliverables": {
             "model_sheet": "references/model_sheet.png",
