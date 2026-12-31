@@ -61,9 +61,6 @@ def synthesize_manifest_dialogue(manifest_path: str | Path, output_dir: str | Pa
     identities = metadata.get("character_identities", {})
     if not isinstance(dialogue, list) or not isinstance(identities, dict):
         raise ValueError("manifest dialogue or character identities are invalid")
-    actor_by_name = {}
-    for actor in data.get("actors", []):
-        actor_by_name[actor.get("id", "").rsplit("_", 1)[0]] = actor
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
     tracks = []
