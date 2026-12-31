@@ -15,6 +15,10 @@ The desktop AI panel supports selecting OpenAI or Gemini for:
 - Original concept/background image generation (PNG).
 - Narration and dialogue speech generation (MP3 with OpenAI; WAV with Gemini).
 
+## Scene editor controls
+
+The desktop workspace includes a scene-props library with sofa, chair, table, bed, lamp, plant, tree, door and window objects. Props can be selected on the stage or from the object list, dragged, duplicated, deleted, resized, rotated and reordered. You can import PNG/JPG/WebP images as scene objects or use one as a scene background. Background color, furniture and imported image references are stored per scene in the `.whatif` project. Keep imported image files at their original paths when moving a project to another computer.
+
 ## Configure API keys
 
 Set `OPENAI_API_KEY` and/or `GEMINI_API_KEY` (Google's `GOOGLE_API_KEY` is also accepted). Optional model and voice settings are listed in `.env.example`. Keys are read from environment variables and must never be committed. Select the provider in the desktop AI panel or pass `--ai-provider openai|gemini` to the story CLI.
