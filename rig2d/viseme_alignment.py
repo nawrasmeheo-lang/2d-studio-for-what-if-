@@ -78,7 +78,8 @@ _ARABIC = {
     "ن":"N", "ه":"HH", "ة":"AH", "و":"W", "ؤ":"UW", "ي":"Y",
     "ى":"AA", "پ":"P", "ڤ":"V", "چ":"CH", "ژ":"ZH", "گ":"G",
 }
-_ARABIC_MARKS = set("ًٌٍَُِّْٰـ")
+_ARABIC_VOWEL_MARKS = {"َ":"AH","ً":"AH","ُ":"UW","ٌ":"UW","ِ":"IH","ٍ":"IH"}
+_ARABIC_IGNORED_MARKS = set("ّْٰـ")
 
 def text_to_visemes(text: str) -> list[str]:
     """Convert Arabic/English text to a sequence of the 43 mouth pose IDs."""
@@ -94,7 +95,11 @@ def text_to_visemes(text: str) -> list[str]:
                 result.append("SIL")
             i += 1
             continue
-        if char in _ARABIC_MARKS:
+        if char in _ARABIC_VOWEL_MARKS:
+            result.append(_ARABIC_VOWEL_MARKS[char])
+            i += 1
+            continue
+        if char in _ARABIC_IGNORED_MARKS:
             i += 1
             continue
         if char in ".,!?;:،؟…":
@@ -135,10 +140,13 @@ def align_text_to_visemes(text: str, start: float, duration: float) -> list[dict
     if not math.isfinite(duration) or duration <= 0:
         raise ValueError("duration must be a finite positive value")
     shapes = text_to_visemes(text)
-    weights = [1.35 if shape in {
-        "AA","AE","AH","AO","AW","AY","EH","ER","EY","IH","IY",
-        "OW","OY","UH","UW"
-    } else 0.72 if shape == "SIL" else 0.88 for shape in shapes]
+    vowels = {"AA","AE","AH","AO","AW","AY","EH","ER","EY","IH","IY",
+              "OW","OY","UH","UW"}
+    closures = {"B","P","M","T","D","K","G","Q"}
+    fricatives = {"F","V","TH","DH","S","Z","SH","ZH","CH","JH","HH","KH"}
+    weights = [1.42 if shape in vowels else 0.42 if shape in closures
+               else 0.72 if shape in fricatives else 1.15 if shape == "SIL"
+               else 0.82 for shape in shapes]
     total = sum(weights)
     cursor = start
     events = []
