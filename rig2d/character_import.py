@@ -2,23 +2,18 @@
 from __future__ import annotations
 
 import json
-import os
 import shutil
 from pathlib import Path
 from typing import Mapping
 
 from PIL import Image
 
-from .character_generation import REQUIRED_LAYERS, VIEWS, validate_generation_manifest
-
-
-LANDMARKS = (
-    "hip_center", "neck", "head_center",
-    "shoulder_left", "elbow_left", "wrist_left",
-    "shoulder_right", "elbow_right", "wrist_right",
-    "hip_left", "knee_left", "ankle_left",
-    "hip_right", "knee_right", "ankle_right",
+from .character_generation import (
+    REQUIRED_LANDMARKS, REQUIRED_LAYERS, VIEWS, validate_generation_manifest,
 )
+
+
+LANDMARKS = REQUIRED_LANDMARKS
 PART_BONES = {
     "head": "head", "torso": "torso",
     "upper_arm_left": "left_upper_arm", "forearm_left": "left_lower_arm",
