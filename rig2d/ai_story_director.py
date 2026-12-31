@@ -46,8 +46,9 @@ Each shot must contain background (throne, forest, city, dark), mood
 (calm, tense, impact, dark), and actors (array with 1 to 8 distinct named characters).
 Each actor: name (stable character name), action (idle/run/walk/jump/attack/hurt/sit),
 expression (neutral/happy/sad/angry/surprised/scared), start=[x,y], end=[x,y]
-with normalized coordinates 0..1, and speech=[] or [start,end,level] arrays.
-Speech times must be within 0..{seconds}, level 0..1.
+with normalized coordinates 0..1, speech=[] or [start,end,level] arrays,
+and dialogue=[] or objects {text,start,end}. Dialogue text must be natural spoken lines;
+start/end must be within 0..{seconds}. Speech levels must be within 0..1.
 
 CONTINUITY FROM PREVIOUS SHOTS:
 {continuity}
@@ -102,8 +103,22 @@ Output JSON only. No markdown or commentary."""
                         any(not isinstance(v, (int, float)) for v in line) or
                         not 0 <= line[0] <= line[1] <= seconds or not 0 <= line[2] <= 1):
                         raise ValueError(f"AI speech timing for {name} in shot {index} is invalid")
+                dialogue = actor.get("dialogue", [])
+                if not isinstance(dialogue, list):
+                    raise ValueError(f"AI dialogue for {name} in shot {index} must be an array")
+                safe_dialogue = []
+                for line in dialogue:
+                    if (not isinstance(line, dict) or not isinstance(line.get("text"), str)
+                        or not line["text"].strip() or len(line["text"]) > 500
+                        or not isinstance(line.get("start"), (int, float))
+                        or not isinstance(line.get("end"), (int, float))
+                        or not 0 <= line["start"] <= line["end"] <= seconds):
+                        raise ValueError(f"AI dialogue timing for {name} in shot {index} is invalid")
+                    safe_dialogue.append({"text": line["text"].strip(),
+                                          "start": float(line["start"]), "end": float(line["end"])})
                 safe_actors.append({"name": name, "action": action, "expression": expression,
-                                    "start": tuple(start), "end": tuple(end), "speech": speech})
+                                    "start": tuple(start), "end": tuple(end),
+                                    "speech": speech, "dialogue": safe_dialogue})
             scenes.append(plan_scene(background, seconds, safe_actors, mood))
             batch_summaries.append(f"shot {index}: {background}, {mood}, " +
                                    ", ".join(a["name"] + ":" + a["action"] + "/" + a["expression"] for a in safe_actors))
