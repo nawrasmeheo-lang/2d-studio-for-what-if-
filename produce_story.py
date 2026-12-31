@@ -43,7 +43,7 @@ def _retime_manifest(path: Path, duration: float) -> None:
 
 def produce_story(story_path, environment, character, output, fps=24,
                   viewport=(1280, 720), quality=2, seconds_per_scene=4.0,
-                  ai_provider=None, narration=None, target_duration_seconds=None):
+                  ai_provider=None, narration=None, target_duration_seconds=None, character_assets=None):
     story_path = Path(story_path).resolve()
     output = Path(output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -59,6 +59,7 @@ def produce_story(story_path, environment, character, output, fps=24,
         seconds_per_scene=seconds_per_scene,
         ai_provider=ai_provider,
         target_shots=target_shots,
+        character_assets=character_assets,
     )
     if not manifests:
         raise ValueError("story planning produced no shots")
@@ -124,7 +125,8 @@ def main():
     parser = argparse.ArgumentParser(description="Generate an MP4 episode from a text story")
     parser.add_argument("story", help="UTF-8 story text file")
     parser.add_argument("--environment", required=True, help="Environment JSON manifest")
-    parser.add_argument("--character", required=True, help="Character JSON path relative to the environment directory")
+    parser.add_argument("--character", required=True, help="Default/hero character JSON path relative to the environment directory")
+    parser.add_argument("--characters", help="JSON object mapping AI character names to character asset paths relative to the environment directory")
     parser.add_argument("--output", default="output/episode.mp4")
     parser.add_argument("--fps", type=int, default=24)
     parser.add_argument("--width", type=int, default=1280)
@@ -136,10 +138,11 @@ def main():
     parser.add_argument("--narration", help="Optional narration audio file to mux into the episode")
     args = parser.parse_args()
     target = args.target_duration_minutes * 60 if args.target_duration_minutes else None
+    character_assets = json.loads(Path(args.characters).read_text(encoding="utf-8")) if args.characters else None
     result = produce_story(args.story, args.environment, args.character,
                            args.output, args.fps, (args.width, args.height),
                            args.quality, args.seconds_per_scene, args.ai_provider,
-                           args.narration, target)
+                           args.narration, target, character_assets)
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
