@@ -104,6 +104,11 @@ def plan_story(
             action = actor["action"]
             motion_name = _ACTION_MOTION.get(action, "idle")
             start_x, end_x = actor["start"][0], actor["end"][0]
+            desired = (actor["start"][0] * env.size[0], actor["start"][1] * env.size[1])
+            actor_anchor = min(env.anchors, key=lambda key: (
+                (env.anchors[key][0] - desired[0]) ** 2 +
+                (env.anchors[key][1] - desired[1]) ** 2
+            ))
             travel = (end_x - start_x) * env.size[0] if motion_name in ("walk", "run") else 0.0
             action_start = round(seconds_per_scene * 0.12, 4)
             action_end = round(seconds_per_scene * 0.88, 4)
@@ -120,7 +125,7 @@ def plan_story(
             }]
             actors_manifest.append({
                 "id": _slug(actor_name) + "_" + str(actor_index + 1),
-                "asset": actor_rel, "anchor": anchor,
+                "asset": actor_rel, "anchor": actor_anchor,
                 "scale": 1.0, "z": float(actor_index + 1),
                 "motion": motion, "face_events": face_events,
             })
