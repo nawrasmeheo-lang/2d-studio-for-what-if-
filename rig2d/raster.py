@@ -19,6 +19,12 @@ class Part:
         target={str(i):(q[0]-v.point[0],q[1]-v.point[1]) for i,(v,q) in enumerate(zip(self.skin.vertices,points))}
         vertices=[RasterVertex(v.point,((str(i),1.),)) for i,v in enumerate(self.skin.vertices)]
         image=render(self.texture,vertices,self.skin.triangles,rest,target,size,quality)
+        # If a highly distorted but non-folded pose rasterizes below pixel coverage,
+        # fall back to the exact rest mesh instead of returning an invisible actor.
+        if safe and image.getchannel("A").getbbox() is None:
+            points=self.skin.deform(self.rig,{})
+            target={str(i):(q[0]-v.point[0],q[1]-v.point[1]) for i,(v,q) in enumerate(zip(self.skin.vertices,points))}
+            image=render(self.texture,vertices,self.skin.triangles,rest,target,size,quality)
         if self.opacity<1:image.putalpha(image.getchannel("A").point(lambda a:round(a*self.opacity)))
         return image
 def render_scene(parts,pose,size,quality=2,safe=False):
