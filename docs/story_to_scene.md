@@ -13,8 +13,11 @@ the character path must be relative to that directory.
 
     python plan_story.py story.txt --environment assets/forest/environment.json --character hero/character.json
 
-The generated scene JSON files are written beside the environment manifest.
-Render each shot with the existing scene producer:
+The generated scene JSON files are written beside the environment manifest. To render every shot and assemble a single episode automatically:
+
+    python produce_story.py story.txt --environment assets/forest/environment.json --character hero/character.json --output output/episode.mp4
+
+For individual shots, use the lower-level scene producer:
 
     python produce_scene.py assets/forest/story_001.scene.json --output output/shot-001.mp4
 
