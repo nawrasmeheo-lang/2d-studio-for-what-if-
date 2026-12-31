@@ -91,6 +91,14 @@ class Stage(QWidget):
             p.drawRect(QRectF(-25, -65, 50, 100)); p.setBrush(QColor('#e6b45e')); p.drawEllipse(QPointF(15, -12), 3, 3)
         elif kind == 'window':
             p.setBrush(QColor('#6da9c5')); p.drawRect(QRectF(-42, -32, 84, 64)); p.drawLine(0, -32, 0, 32); p.drawLine(-42, 0, 42, 0)
+        elif kind == 'rectangle':
+            p.setBrush(QColor(obj.get('color', '#4b8da8'))); p.drawRoundedRect(QRectF(-55, -35, 110, 70), 8, 8)
+        elif kind == 'ellipse':
+            p.setBrush(QColor(obj.get('color', '#4b8da8'))); p.drawEllipse(QRectF(-48, -38, 96, 76))
+        elif kind == 'text':
+            p.setPen(QPen(QColor(obj.get('color', '#f3f7fb'))))
+            font = p.font(); font.setPointSize(max(8, int(obj.get('font_size', 22)))); font.setBold(True); p.setFont(font)
+            p.drawText(QRectF(-100, -35, 200, 70), Qt.AlignmentFlag.AlignCenter, str(obj.get('text', 'Your text')))
         p.restore()
 
     def paintEvent(self, event):
@@ -381,13 +389,19 @@ class Editor(QMainWindow):
         import_bg_btn = QPushButton('Set background image…')
         import_bg_btn.clicked.connect(self.import_background_image)
         box.addWidget(import_bg_btn)
-        for index, (label, kind) in enumerate([('Sofa', 'sofa'), ('Chair', 'chair'), ('Table', 'table'), ('Bed', 'bed'), ('Lamp', 'lamp'), ('Plant', 'plant'), ('Tree', 'tree'), ('Door', 'door'), ('Window', 'window')]):
+        for index, (label, kind) in enumerate([('Sofa', 'sofa'), ('Chair', 'chair'), ('Table', 'table'), ('Bed', 'bed'), ('Lamp', 'lamp'), ('Plant', 'plant'), ('Tree', 'tree'), ('Door', 'door'), ('Window', 'window'), ('Rectangle', 'rectangle'), ('Ellipse', 'ellipse'), ('Text', 'text')]):
             if index % 3 == 0:
                 row = QHBoxLayout()
                 box.addLayout(row)
             button = QPushButton(label)
             button.clicked.connect(lambda checked=False, item=kind: self.stage.add_prop(item))
             row.addWidget(button)
+        self.object_text = QLineEdit()
+        self.object_text.setPlaceholderText('Text object content')
+        self.object_text.setText('Your text')
+        self.object_text.editingFinished.connect(self.update_selected_prop_text)
+        box.addWidget(QLabel('Selected text content'))
+        box.addWidget(self.object_text)
         self.prop_list = QListWidget()
         self.prop_list.setMaximumHeight(120)
         self.prop_list.currentRowChanged.connect(self.select_prop_from_list)
@@ -491,6 +505,10 @@ class Editor(QMainWindow):
         self.refresh_prop_list()
         if 0 <= index < len(self.stage.objects):
             obj = self.stage.objects[index]
+            self.object_text.blockSignals(True)
+            self.object_text.setText(str(obj.get('text', '')) if obj.get('kind') == 'text' else '')
+            self.object_text.setEnabled(obj.get('kind') == 'text')
+            self.object_text.blockSignals(False)
             self.prop_scale.blockSignals(True); self.prop_scale.setValue(round(obj.get('scale', 1) * 100)); self.prop_scale.blockSignals(False)
             self.prop_rotation.blockSignals(True); self.prop_rotation.setValue(round(obj.get('rotation', 0))); self.prop_rotation.blockSignals(False)
 
@@ -498,6 +516,13 @@ class Editor(QMainWindow):
         self.stage.selected_prop = index
         self.stage.update()
         self.sync_prop_controls(index)
+
+    def update_selected_prop_text(self):
+        index = self.stage.selected_prop
+        if 0 <= index < len(self.stage.objects) and self.stage.objects[index].get('kind') == 'text':
+            self.stage.objects[index]['text'] = self.object_text.text()
+            self.stage.update()
+            self.refresh_prop_list()
 
     def update_selected_prop_scale(self, value):
         index = self.stage.selected_prop
@@ -797,7 +822,7 @@ class Editor(QMainWindow):
             self.scene_select.blockSignals(False)
             self.scene_keys = scenes
             self.scene_poses = {str(scene): payload.get("pose", DEFAULT) for scene, payload in raw_scenes.items() if isinstance(payload, dict)}
-            allowed_props = {"sofa", "chair", "table", "bed", "lamp", "plant", "tree", "door", "window"}
+            allowed_props = {"sofa", "chair", "table", "bed", "lamp", "plant", "tree", "door", "window", "rectangle", "ellipse", "text"}
             self.scene_objects = {}
             self.scene_backgrounds = {str(scene): payload.get('background', '#263448') for scene, payload in raw_scenes.items() if isinstance(payload, dict)}
             self.scene_background_images = {str(scene): payload.get('background_image', '') for scene, payload in raw_scenes.items() if isinstance(payload, dict)}
