@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from math import isfinite
 from .environment import Environment
 from .motion_controller import MotionEvent
+from .face_animation import ExpressionEvent
 
 def point(value):
     if len(value)!=2 or not all(isfinite(v) for v in value):
@@ -17,6 +18,7 @@ class Actor:
     scale: float = 1.0
     z: float = 1.0
     motion: tuple = ()
+    face_events: tuple = ()
     def __post_init__(self):
         if not all(isinstance(v,str) and v for v in (self.id,self.asset,self.anchor)):
             raise ValueError("actor id, asset and anchor required")
@@ -24,6 +26,8 @@ class Actor:
             raise ValueError("invalid actor transform")
         if not all(isinstance(event,MotionEvent) for event in self.motion):
             raise TypeError("actor motion must contain MotionEvent objects")
+        if not all(isinstance(event,ExpressionEvent) for event in self.face_events):
+            raise TypeError("actor face_events must contain ExpressionEvent objects")
 
 @dataclass(frozen=True)
 class CameraKey:
