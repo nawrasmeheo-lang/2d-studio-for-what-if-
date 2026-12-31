@@ -1,0 +1,109 @@
+"""Per-character dialogue synthesis, audio mixing tracks, and audio-driven mouth cues."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+from audio_engine import speech_cues
+from .ai_audio import generate_speech
+
+
+def _slug(value: str) -> str:
+    return re.sub(r"[^a-zA-Z0-9_-]+", "-", value.strip()).strip("-_").lower()[:32] or "story"
+
+
+def _normalise_wav(source: Path, target: Path) -> Path:
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError("FFmpeg is required to normalize generated dialogue audio")
+    subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-i", str(source),
+                    "-ar", "44100", "-ac", "2", "-c:a", "pcm_s16le", str(target)],
+                   check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    return target
+
+
+def _merge_cues(path: Path, offset: float, fps: int = 24):
+    raw = speech_cues(path, fps=fps, threshold=0.07)
+    if not raw:
+        return []
+    merged = []
+    start, end = raw[0][0], raw[0][1]
+    for cue_start, cue_end, _level in raw[1:]:
+        if cue_start <= end + 1.5 / fps:
+            end = cue_end
+        else:
+            merged.append({"start": round(offset + start, 4), "end": round(offset + end, 4),
+                           "expression": "talking", "priority": 5})
+            start, end = cue_start, cue_end
+    merged.append({"start": round(offset + start, 4), "end": round(offset + end, 4),
+                   "expression": "talking", "priority": 5})
+    return merged
+
+
+def synthesize_manifest_dialogue(manifest_path: str | Path, output_dir: str | Path, *,
+                                  provider_mode: str = "both", shot_offset: float = 0.0,
+                                  fps: int = 24) -> list[tuple[Path, float]]:
+    """Synthesize timed lines using each character's locked voice and update mouth cues.
+
+    provider_mode='both' permits either provider per character; a locked voice provider
+    wins, then AI_TTS_PROVIDER/AI_PROVIDER, then OpenAI is the default.
+    """
+    if provider_mode not in ("both", "openai", "gemini"):
+        raise ValueError("tts provider must be both, openai, or gemini")
+    path = Path(manifest_path)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    metadata = data.setdefault("metadata", {})
+    dialogue = metadata.get("dialogue", [])
+    identities = metadata.get("character_identities", {})
+    if not isinstance(dialogue, list) or not isinstance(identities, dict):
+        raise ValueError("manifest dialogue or character identities are invalid")
+    actor_by_name = {}
+    for actor in data.get("actors", []):
+        actor_by_name[actor.get("id", "").rsplit("_", 1)[0]] = actor
+    out = Path(output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    tracks = []
+    line_index = 0
+    for speaker in dialogue:
+        name = speaker.get("character")
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("dialogue speaker name is missing")
+        identity = identities.get(name, {})
+        voice_profile = identity.get("voice", {}) if isinstance(identity, dict) else {}
+        if not isinstance(voice_profile, dict):
+            raise ValueError("voice profile must be an object for " + name)
+        locked_provider = voice_profile.get("provider")
+        if provider_mode != "both" and locked_provider and locked_provider != provider_mode:
+            raise ValueError(f"voice provider lock for {name} is {locked_provider}, not {provider_mode}")
+        provider = locked_provider or (provider_mode if provider_mode != "both" else
+                                       os.getenv("AI_TTS_PROVIDER") or os.getenv("AI_PROVIDER", "openai"))
+        voice_id = voice_profile.get("voice_id")
+        if not voice_id:
+            voice_id = os.getenv("OPENAI_TTS_VOICE", "alloy") if provider == "openai" else os.getenv("GEMINI_TTS_VOICE", "Kore")
+        actor = next((a for a in data.get("actors", [])
+                      if a.get("id", "").startswith(_slug(name) + "_")), None)
+        if actor is None:
+            raise ValueError("dialogue speaker has no matching scene actor: " + name)
+        for line in speaker.get("lines", []):
+            text = line.get("text", "").strip()
+            if not text:
+                continue
+            start = float(line["start"])
+            line_index += 1
+            stem = f"line-{line_index:04d}-{_slug(name)}"
+            raw_path = out / (stem + (".mp3" if provider == "openai" else ".wav"))
+            wav_path = out / (stem + ".pcm.wav")
+            instructions = ("Speak naturally and expressively, with cinematic emotional nuance. "
+                            "Use the language of the supplied dialogue; do not translate it.")
+            generate_speech(text, raw_path, provider=provider, voice=voice_id,
+                            instructions=instructions)
+            _normalise_wav(raw_path, wav_path)
+            tracks.append((wav_path, shot_offset + start))
+            actor.setdefault("face_events", []).extend(
+                _merge_cues(wav_path, start, fps=fps))
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return tracks
