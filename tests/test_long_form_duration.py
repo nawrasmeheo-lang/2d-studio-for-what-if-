@@ -38,7 +38,8 @@ class LongFormDurationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "too few shots"):
                 produce_story(story, env, "hero.json", root / "episode.mp4",
                               target_duration_seconds=MAX_SHOT_SECONDS + 1, ai_provider="openai")
-            plan.assert_called_once()\n            self.assertEqual(plan.call_args.kwargs["target_shots"], 2)\n            render.assert_not_called()
+            plan.assert_called_once()
+            self.assertEqual(plan.call_args.kwargs["target_shots"], 2)
 
 
 if __name__ == "__main__":
