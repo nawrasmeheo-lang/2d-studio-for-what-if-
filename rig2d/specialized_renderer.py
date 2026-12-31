@@ -138,6 +138,11 @@ class SpecializedRenderEngine:
             result["frames"] = count
             return result
 
+    @staticmethod
+    def _backend_status():
+        from .pro_render_backend import backend_status
+        return backend_status()
+
     def report(self):
         with self._lock:
             samples = tuple(self._samples)
@@ -146,6 +151,7 @@ class SpecializedRenderEngine:
             return {
                 "engine": "whatif.pro-render",
                 "api_version": self.API_VERSION,
+                "backend": self._backend_status(),
                 "frames_rendered": self._frames,
                 "exports_completed": self._exports,
                 "failures": self._failures,
