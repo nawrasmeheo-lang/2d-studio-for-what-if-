@@ -1,34 +1,61 @@
-# Pro Render native backend
+# Pro Render — first native renderer preview
 
-Pro Render keeps the existing Python scene/export contract and adds an optional
-Rust native backend.
+Pro Render adds an optional Rust vector-rendering backend to What If Studio 2D. The addon preserves the existing Python scene/export API and never requires Direct3D 12, Vulkan, or a game engine.
 
-## First native milestone
+## Rendering backend
 
-The Rust extension in `native/` probes the Windows hardware path by creating:
+On Windows, the native extension creates a Direct3D 11 device and a Direct2D device context from that same DXGI device. It renders to a WIC-backed premultiplied-BGRA surface and returns straight RGBA pixels to Python.
 
-- a Direct3D 11 device with BGRA support (feature levels 11.0, 10.1 or 10.0);
-- a Direct2D factory.
+Supported native primitives in this first preview:
+- filled rectangles;
+- filled ellipses;
+- antialiased lines;
+- transparent RGBA output.
 
-The Direct3D 11 API is the maximum graphics API requirement. Direct3D 12 and
-Vulkan are not required. On systems where the native extension is absent or
-hardware initialization fails, the addon reports and retains the Python CPU
-fallback.
+The native API is bounded to 8192 pixels per dimension, 33,554,432 pixels per frame, and 10,000 drawing commands per frame. Invalid geometry, non-finite coordinates, unsupported primitive kinds, and oversized frames are rejected before rendering.
 
-This milestone is backend initialization only. It does **not** yet route scene
-pixels through Direct2D; native drawing, swap-chain/surface ownership, and
-frame transfer are subsequent implementation steps.
+If the extension is not installed or Direct3D 11 initialization fails, the same primitive API uses Pillow on CPU. The normal scene-session `render_frame` and MP4 export still use the existing Python scene pipeline in this preview; they are not yet GPU-accelerated. The `render_primitives` API is the native vector-rendering entry point.
 
-## Build
+## Requirements
 
-On Windows with the Rust MSVC toolchain and Windows SDK installed:
+- Windows with a Direct3D 11 runtime and a compatible graphics driver for the native path. The device creation request is capped at D3D feature level 11.0 and can accept feature levels 10.1 and 10.0. Direct3D 12 is not required.
+- Python 3.10 or newer and the project's regular Python dependencies.
+- Rust stable with the MSVC toolchain and Windows SDK only when building the native extension from source.
+
+## Build the native extension
+
+From the repository root in a Windows PowerShell terminal:
 
 ```powershell
-cd addons/pro-render/native
-cargo check
-cargo test
+python -m pip install maturin
+maturin build --manifest-path addons/pro-render/native/Cargo.toml --release --out dist
+python -m pip install (Get-ChildItem dist\*.whl | Select-Object -First 1).FullName
 ```
 
-The Python extension uses the stable Python 3.10 ABI. Packaging/installing the
-extension into the application environment is intentionally separate from the
-normal Python-only installation.
+The Python-only app remains usable without compiling Rust.
+
+## Python API
+
+```python
+from rig2d.specialized_renderer import SpecializedRenderEngine
+
+engine = SpecializedRenderEngine()
+frame = engine.render_primitives(
+    (1280, 720),
+    [
+        {"type": "rect", "x": 80, "y": 60, "width": 320, "height": 180, "color": (25, 45, 80, 255)},
+        {"type": "ellipse", "x": 460, "y": 80, "width": 180, "height": 180, "color": (240, 150, 70, 220)},
+        {"type": "line", "x": 80, "y": 300, "width": 500, "height": 4, "color": (255, 255, 255, 255)},
+    ],
+)
+frame.save("pro-render-preview.png")
+print(engine.report()["backend"])
+```
+
+Primitive command types are `rect`, `ellipse`, and `line`. Geometry uses pixel coordinates. Colors are 8-bit straight RGBA tuples. For a line, height sets its stroke width and width sets its horizontal delta.
+
+## Verification
+
+The Windows GitHub Actions workflow checks formatting, compiles the Rust extension, builds a Python wheel, installs it, and runs a native pixel-output smoke test when a D3D11 device is available. The general Python test suite checks the matching Pillow fallback and public API.
+
+This is the first native renderer preview, not a claim that the complete scene graph, text shaping, image compositing, or final MP4 pipeline has moved to Direct2D. Those integrations require separate end-to-end and visual tests.
