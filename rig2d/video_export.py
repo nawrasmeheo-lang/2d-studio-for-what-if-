@@ -32,7 +32,24 @@ def export_session_mp4(session,output,duration,fps,camera_at,viewport,plan_at=No
     if count<1: raise ValueError("duration must produce at least one frame")
     with tempfile.TemporaryDirectory() as d:
         silent=Path(d)/"silent.mp4"
-        proc=subprocess.Popen([ffmpeg,"-y","-loglevel","error","-f","rawvideo","-pix_fmt","rgb24","-s",f"{w}x{h}","-r",str(fps),"-i","-","-an","-c:v","libx264","-preset","veryfast","-crf","20","-pix_fmt","yuv420p",str(silent)],stdin=subprocess.PIPE)
+        # Prioritize visual fidelity over encoding speed at the maximum quality level.
+        quality_settings = {
+            1: ("veryfast", "22"),
+            2: ("medium", "18"),
+            3: ("slow", "14"),
+            4: ("slow", "12"),
+        }
+        if type(quality) is not int or quality not in quality_settings:
+            raise ValueError("quality must be an integer from 1 to 4")
+        preset, crf = quality_settings[quality]
+        proc=subprocess.Popen([
+            ffmpeg, "-y", "-loglevel", "error",
+            "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}",
+            "-r", str(fps), "-i", "-", "-an",
+            "-c:v", "libx264", "-preset", preset, "-crf", crf,
+            "-profile:v", "high", "-pix_fmt", "yuv420p",
+            "-movflags", "+faststart", str(silent)
+        ], stdin=subprocess.PIPE)
         try:
             for frame in iter_scene_frames(session,duration,fps,camera_at,viewport,plan_at,quality,safe):
                 proc.stdin.write(frame.tobytes())
