@@ -10,7 +10,7 @@ PRESETS={
 "tired":(.2,-.2,-.6,-.2)}
 # Compatibility aliases for older manifests and hand-authored cue files.
 VISEMES={**VISEME_SHAPES,"sil":VISEME_SHAPES["SIL"],"A":VISEME_SHAPES["AA"],
-         "E":VISEME_SHAPES["EH"],"O":VISEME_SHAPES["AO"],
+         "E":VISEME_SHAPES["EH"],"O":(0.7,0.4,0.8,0.08,0.12),
          "M":VISEME_SHAPES["M"],"F":VISEME_SHAPES["F"]}
 def clamp(x): return max(0.,min(1.,x))
 def mix(a,b,u): return a+(b-a)*clamp(u)
