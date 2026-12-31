@@ -72,9 +72,9 @@ def plan_story(
         root = env_path.parent
         character_rel = _safe_relative(root, character_asset)
         destination_root = Path(output_dir).resolve() if output_dir else root
+        if destination_root != root:
+            raise ValueError("scene manifests must be written beside the environment manifest so all asset paths stay sandboxed")
         destination_root.mkdir(parents=True, exist_ok=True)
-        if not destination_root.is_relative_to(root):
-            raise ValueError("output_dir must be inside the selected environment asset directory")
 
         actor = shot["actors"][0]
         action = actor["action"]
