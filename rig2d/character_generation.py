@@ -96,7 +96,8 @@ canvas of {brief.canvas[0]}x{brief.canvas[1]} pixels and the same character
 coordinate system. Required parts: {", ".join(REQUIRED_LAYERS)}.
 When possible, also deliver separate optional face layers: {", ".join(OPTIONAL_LAYERS)}
 For facial animation, deliver eyes, eyebrows and mouth as separate RGBA
-transparent layers for EVERY expression, named: {", ".join(FACE_VARIANT_LAYERS)}.\nEach variant must align exactly to the same canvas and head landmarks.
+transparent layers for EVERY expression, named: {", ".join(FACE_VARIANT_LAYERS)}.
+Each variant must align exactly to the same canvas and head landmarks.
 Parts must have clean edges, sensible overlap at joints, and hidden overlap
 pixels under joints to prevent gaps during rotation. Do not bake shadows,
 background, or a floor into character layers.
