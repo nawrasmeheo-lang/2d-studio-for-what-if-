@@ -129,8 +129,10 @@ def plan_story(
                 "scale": 1.0, "z": float(actor_index + 1),
                 "motion": motion, "face_events": face_events,
             })
-            if actor.get("speech"):
-                dialogue.append({"character": actor_name, "events": actor["speech"]})
+            if actor.get("speech") or actor.get("dialogue"):
+                dialogue.append({"character": actor_name,
+                                 "events": actor.get("speech", []),
+                                 "lines": actor.get("dialogue", [])})
         manifest = {
             "version": 1,
             "environment": os_rel(env_path, destination_root),
