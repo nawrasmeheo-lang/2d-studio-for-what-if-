@@ -91,5 +91,5 @@ def render_primitives(width, height, commands):
         elif kind == "ellipse":
             draw.ellipse(bounds, fill=color)
         else:
-            draw.line((x, y, x + w, y + h), fill=color, width=max(1, round(h)))
+            draw.line((x, y, x + w, y), fill=color, width=max(1, round(h)))
     return image
