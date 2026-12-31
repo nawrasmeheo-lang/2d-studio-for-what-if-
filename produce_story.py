@@ -83,7 +83,7 @@ def produce_story(story_path, environment, character, output, fps=24,
         shot_length = float(scene_data.get("duration", seconds_per_scene))
         dialogue_tracks.extend(synthesize_manifest_dialogue(
             manifest, dialogue_dir, provider_mode=tts_provider,
-            shot_offset=shot_offset, fps=fps))
+            shot_offset=shot_offset, fps=fps, default_provider=ai_provider))
         shot_offset += shot_length
         shot = output.parent / (output.stem + f".shot-{index:03d}.mp4")
         produce_manifest(manifest, shot, viewport, fps, quality)
