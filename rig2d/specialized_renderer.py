@@ -13,7 +13,7 @@ from time import perf_counter
 
 @dataclass(frozen=True)
 class RenderProfile:
-    quality: int = 2
+    quality: int = 4
     safe_deformation: bool = True
     max_pixels: int = 8_294_400
     max_frames: int = 216_000
