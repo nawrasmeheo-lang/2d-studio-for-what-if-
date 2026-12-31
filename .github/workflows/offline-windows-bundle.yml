@@ -2,8 +2,6 @@ name: Build What If Studio Offline Windows Bundle
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
 
 permissions:
   contents: read
@@ -101,4 +99,4 @@ jobs:
           name: WhatIfStudio-Windows-x64-Offline
           path: WhatIfStudio-Windows-x64-Offline.zip
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 1
