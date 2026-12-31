@@ -95,8 +95,11 @@ rig file, and writes the existing version-1 character format. Load it with
 Expression layers can be rendered directly with
 `character.render(pose, size, expression="happy")`. For a timed sequence,
 pass `ExpressionEvent(start, end, expression)` items to
-`character.render_motion(..., face_events=events)`. Overlapping cues resolve
-deterministically by priority, then latest start time.
+`character.render_motion(..., face_events=events)`. The same events can be
+placed in an actor's scene-manifest `face_events` array; the scene loader,
+`PerformancePlayer`, and MP4 production pipeline pass them through to the
+renderer. Overlapping cues resolve deterministically by priority, then latest
+start time.
 
 The proportion template is only a fallback. Production-quality movement
 depends on correctly generated separate layers, hidden joint overlap, accurate
