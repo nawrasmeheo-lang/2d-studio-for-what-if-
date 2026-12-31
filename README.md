@@ -17,7 +17,7 @@ The desktop AI panel supports selecting OpenAI or Gemini for:
 
 ## Scene editor controls
 
-The desktop workspace includes a scene-props library with sofa, chair, table, bed, lamp, plant, tree, door and window objects. Props can be selected on the stage or from the object list, dragged, duplicated, deleted, resized, rotated and reordered. You can import PNG/JPG/WebP images as scene objects or use one as a scene background. Background color, furniture and imported image references are stored per scene in the `.whatif` project. Keep imported image files at their original paths when moving a project to another computer.
+The desktop workspace includes a scene-props library with sofa, chair, table, bed, lamp, plant, tree, door and window objects. Props can be selected on the stage or from the object list, dragged, duplicated, deleted, resized, rotated and reordered. You can import PNG/JPG/WebP images as scene objects or use one as a scene background. Background color, furniture, text labels, rectangles, ellipses and imported image references are stored per scene in the `.whatif` project. On save, imported images are copied into a sibling `<project>_assets` folder and the project stores relative paths; move that assets folder with the `.whatif` file when transferring a project.
 
 ## Configure API keys
 
