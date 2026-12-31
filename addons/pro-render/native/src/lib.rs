@@ -8,17 +8,17 @@ use pyo3::prelude::*;
 
 #[cfg(windows)]
 fn probe_d3d11() -> Result<String, String> {
+    use windows::Win32::Foundation::HMODULE;
     use windows::Win32::Graphics::Direct2D::{
-        D2D1CreateFactory, D2D1_FACTORY_TYPE_SINGLE_THREADED, ID2D1Factory,
+        D2D1CreateFactory, ID2D1Factory, D2D1_FACTORY_TYPE_SINGLE_THREADED,
     };
     use windows::Win32::Graphics::Direct3D::{
-        D3D_FEATURE_LEVEL_10_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_11_0,
-        D3D_DRIVER_TYPE_HARDWARE,
+        D3D_DRIVER_TYPE_HARDWARE, D3D_FEATURE_LEVEL_10_0, D3D_FEATURE_LEVEL_10_1,
+        D3D_FEATURE_LEVEL_11_0,
     };
-    use windows::Win32::Foundation::HMODULE;
     use windows::Win32::Graphics::Direct3D11::{
-        D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext,
-        D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION,
+        D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+        D3D11_SDK_VERSION,
     };
 
     let levels = [
@@ -44,9 +44,8 @@ fn probe_d3d11() -> Result<String, String> {
         )
         .map_err(|error| format!("D3D11 device creation failed: {error}"))?;
 
-        let _factory: ID2D1Factory =
-            D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)
-                .map_err(|error| format!("Direct2D factory creation failed: {error}"))?;
+        let _factory: ID2D1Factory = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)
+            .map_err(|error| format!("Direct2D factory creation failed: {error}"))?;
     }
 
     let level = match selected_level {
@@ -55,7 +54,9 @@ fn probe_d3d11() -> Result<String, String> {
         D3D_FEATURE_LEVEL_10_0 => "10_0",
         _ => "other",
     };
-    Ok(format!("Direct2D + Direct3D 11 initialized (feature level {level})"))
+    Ok(format!(
+        "Direct2D + Direct3D 11 initialized (feature level {level})"
+    ))
 }
 
 #[cfg(not(windows))]
