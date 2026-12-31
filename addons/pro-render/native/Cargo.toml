@@ -3,6 +3,7 @@ name = "whatif-pro-render-native"
 version = "0.1.0"
 edition = "2021"
 publish = false
+license = "MIT"
 
 [lib]
 name = "_pro_render_native"
@@ -18,5 +19,7 @@ windows = { version = "0.58", features = [
   "Win32_Graphics_Direct3D",
   "Win32_Graphics_Direct3D11",
   "Win32_Graphics_Dxgi",
-  "Win32_Graphics_Dxgi_Common"
+  "Win32_Graphics_Dxgi_Common",
+  "Win32_Graphics_Imaging",
+  "Win32_System_Com"
 ] }
