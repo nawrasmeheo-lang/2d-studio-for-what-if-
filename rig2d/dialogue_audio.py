@@ -1,4 +1,4 @@
-"""Per-character dialogue synthesis, audio mixing tracks, and audio-driven mouth cues."""
+"""Per-character dialogue synthesis, audio mixing tracks, and automatic viseme lip sync."""
 from __future__ import annotations
 
 import hashlib
@@ -7,10 +7,12 @@ import os
 import re
 import shutil
 import subprocess
+import wave
 from pathlib import Path
 
 from audio_engine import speech_cues
 from .ai_audio import generate_speech
+from .viseme_alignment import align_text_to_visemes
 
 
 def _slug(value: str) -> str:
@@ -43,6 +45,14 @@ def _normalise_wav(source: Path, target: Path) -> Path:
     return target
 
 
+def _wav_duration(path: Path) -> float:
+    with wave.open(str(path), "rb") as audio:
+        rate = audio.getframerate()
+        if rate <= 0:
+            raise ValueError("invalid WAV sample rate")
+        return audio.getnframes() / rate
+
+
 def _merge_cues(path: Path, offset: float, fps: int = 24):
     raw = speech_cues(path, fps=fps, threshold=0.07)
     if not raw:
@@ -64,10 +74,11 @@ def _merge_cues(path: Path, offset: float, fps: int = 24):
 def synthesize_manifest_dialogue(manifest_path: str | Path, output_dir: str | Path, *,
                                   provider_mode: str = "both", shot_offset: float = 0.0,
                                   fps: int = 24, default_provider: str | None = None) -> list[tuple[Path, float]]:
-    """Synthesize timed lines using each character's locked voice and update mouth cues.
+    """Synthesize timed lines using each character's locked voice and auto-align 43 visemes.
 
-    provider_mode='both' permits either provider per character; a locked voice provider
-    wins, then AI_TTS_PROVIDER/AI_PROVIDER, then OpenAI is the default.
+    Provider selection remains character-specific. Mouth poses are estimated from
+    the dialogue text and distributed over each actual synthesized WAV duration.
+    No manual phoneme labels or frame-by-frame animation are required.
     """
     if provider_mode not in ("both", "openai", "gemini"):
         raise ValueError("tts provider must be both, openai, or gemini")
@@ -123,8 +134,11 @@ def synthesize_manifest_dialogue(manifest_path: str | Path, output_dir: str | Pa
             generate_speech(text, raw_path, provider=provider, voice=voice_id,
                             instructions=instructions)
             _normalise_wav(raw_path, wav_path)
-            tracks.append((wav_path, shot_offset + start))
+            absolute_start = shot_offset + start
+            tracks.append((wav_path, absolute_start))
             actor.setdefault("face_events", []).extend(
                 _merge_cues(wav_path, start, fps=fps))
+            actor.setdefault("phonemes", []).extend(
+                align_text_to_visemes(text, absolute_start, _wav_duration(wav_path)))
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return tracks
