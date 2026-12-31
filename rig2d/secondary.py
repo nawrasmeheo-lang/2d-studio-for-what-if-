@@ -53,7 +53,7 @@ class SecondaryChain:
         if not isfinite(dt) or dt<0:raise ValueError("invalid dt")
         count=max(1,int(dt/(1/120))+1);h=dt/count;points=list(state.points);vel=list(state.velocities)
         # Constant acceleration shifts the spring's equilibrium by F / omega^2.
-        offset=((wind[0]+gravity[0])/self.frequency**2,(wind[1]+gravity[1])/self.frequency**2)
+        offset=(wind[0]/self.frequency+gravity[0]/self.frequency**2,wind[1]/self.frequency+gravity[1]/self.frequency**2)
         for _ in range(count):
             points[0]=root;vel[0]=(0.,0.)
             for i,length in enumerate(self.lengths,1):
