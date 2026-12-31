@@ -81,12 +81,21 @@ def plan_story(
         motion_name = _ACTION_MOTION.get(action, "idle")
         start_x, end_x = actor["start"][0], actor["end"][0]
         travel = (end_x - start_x) * env.size[0] if motion_name in ("walk", "run") else 0.0
+        action_start = round(seconds_per_scene * 0.12, 4)
+        action_end = round(seconds_per_scene * 0.88, 4)
         motion = [{
-            "start": round(seconds_per_scene * 0.12, 4),
-            "end": round(seconds_per_scene * 0.88, 4),
+            "start": action_start,
+            "end": action_end,
             "name": motion_name,
             "strength": 0.9 if motion_name in ("run", "jump") else 0.75,
             "travel": round(travel, 4),
+        }]
+        expression = actor.get("expression", "neutral")
+        face_events = [] if expression == "neutral" else [{
+            "start": action_start,
+            "end": action_end,
+            "expression": expression,
+            "priority": 1,
         }]
         anchor = "center" if "center" in env.anchors else next(iter(env.anchors), None)
         if anchor is None:
@@ -108,6 +117,7 @@ def plan_story(
                 "scale": 1.0,
                 "z": 1.0,
                 "motion": motion,
+                "face_events": face_events,
             }],
             "camera": camera,
             "metadata": {
@@ -116,7 +126,7 @@ def plan_story(
                 "place": place,
                 "mood": shot["mood"],
                 "requested_action": action,
-                "expression": actor.get("expression", "neutral"),
+                "expression": expression,
                 "speech": actor.get("speech", []),
                 "note": "Actions outside the procedural locomotion set are retained as intent metadata and currently render as idle.",
             },
