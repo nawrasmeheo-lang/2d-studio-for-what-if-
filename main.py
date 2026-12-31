@@ -648,6 +648,8 @@ class Editor(QMainWindow):
         form.addRow("Voice text",self.voice_text)
         self.episode_minutes=QLineEdit("30"); self.episode_minutes.setMaximumWidth(72)
         form.addRow("Target episode length (minutes)",self.episode_minutes)
+        self.tts_provider=QComboBox(); self.tts_provider.addItems(["both","openai","gemini"]); self.tts_provider.setCurrentText("both")
+        form.addRow("Dialogue TTS provider",self.tts_provider)
         self.narration=QLineEdit(); narration_row=QHBoxLayout(); narration_row.addWidget(self.narration)
         narration_btn=QPushButton("Browse"); narration_btn.clicked.connect(lambda:self.pick_file(self.narration,"Audio (*.mp3 *.wav)")); narration_row.addWidget(narration_btn)
         form.addRow("Narration file for export (optional)",narration_row)
@@ -727,7 +729,9 @@ class Editor(QMainWindow):
         story = self.story.toPlainText().strip()
         env = Path(self.environment.text()).expanduser()
         character = self.character.text().strip()
+        roster_path = self.character_roster.text().strip()
         provider = self.selected_provider()
+        tts_provider = self.tts_provider.currentText()
         narration = self.narration.text().strip() or None
         try:
             target_duration = float(self.episode_minutes.text().strip()) * 60
@@ -758,7 +762,7 @@ class Editor(QMainWindow):
             story_path = Path(output).with_suffix(".story.txt")
             story_path.parent.mkdir(parents=True, exist_ok=True)
             story_path.write_text(story, encoding="utf-8")
-            result = produce_story(story_path, env, character, output, ai_provider=provider, narration=narration, target_duration_seconds=target_duration, character_assets=character_assets)
+            result = produce_story(story_path, env, character, output, ai_provider=provider, narration=narration, target_duration_seconds=target_duration, character_assets=character_assets, tts_provider=tts_provider)
             return json.dumps(result, ensure_ascii=False, indent=2)
         self.run_ai(work)
 
