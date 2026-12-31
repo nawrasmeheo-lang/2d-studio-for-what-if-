@@ -36,12 +36,15 @@ Create exactly {count} consecutive shots, numbered conceptually {first} through 
 for a larger story. Each shot is one distinct visual beat, not a repeated still.
 Maintain cause-and-effect, character motivation, escalating stakes, emotional variety,
 and continuity. Use establishing shots, reactions, movement, discoveries, conflict,
-and transitions as appropriate. Do not resolve the entire story early.
+and transitions as appropriate. Do not resolve the entire story early. Include all
+important named characters from the story; scenes may contain 1 to 8 characters.
+Keep each character name stable across shots and give each a distinct action, expression,
+position, and optional speech lines. Do not put every character in every shot.
 
 Return a JSON object with one key "scenes", an array containing EXACTLY {count} shots.
 Each shot must contain background (throne, forest, city, dark), mood
-(calm, tense, impact, dark), and actors (array with exactly one hero actor).
-Each actor: name="hero", action (idle/run/walk/jump/attack/hurt/sit),
+(calm, tense, impact, dark), and actors (array with 1 to 8 distinct named characters).
+Each actor: name (stable character name), action (idle/run/walk/jump/attack/hurt/sit),
 expression (neutral/happy/sad/angry/surprised/scared), start=[x,y], end=[x,y]
 with normalized coordinates 0..1, and speech=[] or [start,end,level] arrays.
 Speech times must be within 0..{seconds}, level 0..1.
@@ -68,31 +71,41 @@ Output JSON only. No markdown or commentary."""
             actors = shot.get("actors")
             if background not in _ALLOWED_PLACES or mood not in {"calm", "tense", "impact", "dark"}:
                 raise ValueError(f"AI shot {index} has an unsupported background or mood")
-            if not isinstance(actors, list) or len(actors) != 1:
-                raise ValueError(f"AI shot {index} must contain exactly one hero actor")
-            actor = actors[0]
-            if not isinstance(actor, dict):
-                raise ValueError(f"AI actor in shot {index} must be an object")
-            action = actor.get("action", "idle")
-            expression = actor.get("expression", "neutral")
-            if action not in _ALLOWED_ACTIONS or expression not in _ALLOWED_EXPRESSIONS:
-                raise ValueError(f"AI actor in shot {index} contains an unsupported action or expression")
-            start, end = actor.get("start", [0.5, 0.8]), actor.get("end", [0.5, 0.8])
-            for point in (start, end):
-                if (not isinstance(point, list) or len(point) != 2 or
-                    any(not isinstance(v, (int, float)) or not 0 <= v <= 1 for v in point)):
-                    raise ValueError(f"AI actor positions in shot {index} must be normalized [x,y] pairs")
-            speech = actor.get("speech", [])
-            if not isinstance(speech, list):
-                raise ValueError(f"AI speech in shot {index} must be an array")
-            for line in speech:
-                if (not isinstance(line, list) or len(line) != 3 or
-                    any(not isinstance(v, (int, float)) for v in line) or
-                    not 0 <= line[0] <= line[1] <= seconds or not 0 <= line[2] <= 1):
-                    raise ValueError(f"AI speech timing in shot {index} is invalid")
-            safe_actor = {"name": "hero", "action": action, "expression": expression,
-                          "start": tuple(start), "end": tuple(end), "speech": speech}
-            scenes.append(plan_scene(background, seconds, [safe_actor], mood))
-            batch_summaries.append(f"shot {index}: {background}, {mood}, {action}, {expression}")
+            if not isinstance(actors, list) or not 1 <= len(actors) <= 8:
+                raise ValueError(f"AI shot {index} must contain between 1 and 8 actors")
+            safe_actors = []
+            seen_names = set()
+            for actor in actors:
+                if not isinstance(actor, dict):
+                    raise ValueError(f"AI actor in shot {index} must be an object")
+                name = actor.get("name")
+                if not isinstance(name, str) or not name.strip() or len(name) > 48:
+                    raise ValueError(f"AI actor in shot {index} needs a stable character name")
+                name = name.strip()
+                if name.casefold() in seen_names:
+                    raise ValueError(f"AI shot {index} contains duplicate character names")
+                seen_names.add(name.casefold())
+                action = actor.get("action", "idle")
+                expression = actor.get("expression", "neutral")
+                if action not in _ALLOWED_ACTIONS or expression not in _ALLOWED_EXPRESSIONS:
+                    raise ValueError(f"AI actor {name} in shot {index} contains an unsupported action or expression")
+                start, end = actor.get("start", [0.5, 0.8]), actor.get("end", [0.5, 0.8])
+                for point in (start, end):
+                    if (not isinstance(point, list) or len(point) != 2 or
+                        any(not isinstance(v, (int, float)) or not 0 <= v <= 1 for v in point)):
+                        raise ValueError(f"AI actor {name} positions in shot {index} must be normalized [x,y] pairs")
+                speech = actor.get("speech", [])
+                if not isinstance(speech, list):
+                    raise ValueError(f"AI speech for {name} in shot {index} must be an array")
+                for line in speech:
+                    if (not isinstance(line, list) or len(line) != 3 or
+                        any(not isinstance(v, (int, float)) for v in line) or
+                        not 0 <= line[0] <= line[1] <= seconds or not 0 <= line[2] <= 1):
+                        raise ValueError(f"AI speech timing for {name} in shot {index} is invalid")
+                safe_actors.append({"name": name, "action": action, "expression": expression,
+                                    "start": tuple(start), "end": tuple(end), "speech": speech})
+            scenes.append(plan_scene(background, seconds, safe_actors, mood))
+            batch_summaries.append(f"shot {index}: {background}, {mood}, " +
+                                   ", ".join(a["name"] + ":" + a["action"] + "/" + a["expression"] for a in safe_actors))
         continuity = "Already established; continue after these events without restarting:\\n" + "\\n".join(batch_summaries[-8:])
     return scenes
