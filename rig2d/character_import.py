@@ -8,7 +8,7 @@ from typing import Mapping
 
 from PIL import Image
 
-from .character_generation import OPTIONAL_LAYERS, REQUIRED_LANDMARKS, REQUIRED_LAYERS, VIEWS, validate_generation_manifest
+from .character_generation import (OPTIONAL_LAYERS, FACE_FEATURES, FACE_VARIANT_LAYERS, EXPRESSIONS, REQUIRED_LANDMARKS, REQUIRED_LAYERS, VIEWS, validate_generation_manifest)
 from .rig_quality import inspect_character_rig
 
 LANDMARKS = REQUIRED_LANDMARKS
@@ -19,6 +19,7 @@ PART_BONES = {
     "thigh_left": "left_upper_leg", "shin_left": "left_lower_leg", "foot_left": "left_foot",
     "thigh_right": "right_upper_leg", "shin_right": "right_lower_leg", "foot_right": "right_foot",
     "eyes": "head", "eyebrows": "head", "mouth": "head", "hair_front": "head",
+    **{name: "head" for name in FACE_VARIANT_LAYERS},
 }
 DEFAULT_DEPTH_ORDER = (
     "thigh_left", "shin_left", "foot_left", "thigh_right", "shin_right", "foot_right",
@@ -139,7 +140,7 @@ def import_character_package(package_dir: str | Path, output_path: str | Path,
         with Image.open(view_path) as image:
             image.verify()
 
-    layer_names = list(REQUIRED_LAYERS) + [n for n in OPTIONAL_LAYERS if f"layer:{n}" in files]
+    layer_names = list(REQUIRED_LAYERS) + [n for n in OPTIONAL_LAYERS + FACE_VARIANT_LAYERS if f"layer:{n}" in files]
     dimensions, source_parts, layer_images = None, [], {}
     for name in layer_names:
         path = _safe_package_file(root, files[f"layer:{name}"])
@@ -172,8 +173,16 @@ def import_character_package(package_dir: str | Path, output_path: str | Path,
         destination = texture_dir / f"{name}.png"
         if source != destination.resolve():
             shutil.copy2(source, destination)
-        parts.append({"name": name, "texture": f"textures/{name}.png", "z": depths[name],
-                      "step": step, "bind_bone": PART_BONES[name]})
+        part = {"name": name, "texture": f"textures/{name}.png", "z": depths[name],
+                "step": step, "bind_bone": PART_BONES[name]}
+        for expression in EXPRESSIONS:
+            for feature in FACE_FEATURES:
+                if name == f"{feature}_{expression}":
+                    part["expression"] = expression
+                    part["face_feature"] = feature
+        if name in FACE_FEATURES:
+            part["face_feature"] = name
+        parts.append(part)
     character = {
         "version": 1, "character_id": manifest["character_id"],
         "identity": manifest["identity_lock"], "canvas": {"width": width, "height": height},
