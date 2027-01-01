@@ -56,6 +56,37 @@ python produce_story.py story.txt --environment assets/forest/environment.json -
 
 Install FFmpeg for MP4 assembly. The AI story director creates shot manifests; the renderer then uses the selected environment and character assets. AI planning does not itself create missing environment manifests or rigged character packages.
 
+## Automatic character and environment generation (second production stage)
+
+After saving a story plan, run the combined character/world stage:
+
+```bash
+python generate_character_world.py output/story-plan.json output/world --provider openai
+```
+
+The desktop AI panel has the matching **AI: Generate characters + environments**
+action. It reads the saved story plan, asks the selected text model to design
+one consistent brief for each named character, generates four reference views
+and fourteen separate transparent body-part PNGs per character, validates and
+imports each package into the existing 15-bone Rig2D format, and creates a
+locked character roster. It also generates one no-character background and
+environment manifest for each location in the plan.
+
+The operation resumes from valid PNG files and cached character briefs after
+interruption. OpenAI image generation is asked for transparent PNG layers via
+its transparent-background option. Gemini is asked for transparent output in
+the prompt; if the provider returns an opaque layer, the stage stops on that
+file rather than silently importing a rectangular character. Image models may
+still misalign parts or landmarks, so inspect the generated rig and its quality
+report before using it in a final film. The four views are reference images;
+they are not used as animation layers.
+
+This stage creates asset packages, but it does not yet guarantee a production
+quality character identity across separately generated body-part images, nor
+does it automatically compose all generated environment manifests into the
+final episode export. The generated roster and environment paths are saved in
+`world_manifest.json` for the next integration stage.
+
 ## AI character creation and rigging
 
 Create a character brief and run:
