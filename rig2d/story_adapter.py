@@ -204,10 +204,16 @@ def plan_story(
                 "start": face_start, "end": face_end,
                 "expression": expression, "priority": 1,
             }]
+            character_data = json.loads((root / actor_rel).read_text(encoding="utf-8"))
+            bone_names = {bone.get("name") for bone in character_data.get("bones", [])}
             ik_events = []
             hand_chains = {
                 "right_hand": ("right_upper_arm", "right_lower_arm", "right_hand", 1),
                 "left_hand": ("left_upper_arm", "left_lower_arm", "left_hand", -1),
+            }
+            attachment_points = {
+                hand: {"bone": chain[2], "offset": [0.0, 0.0]}
+                for hand, chain in hand_chains.items() if chain[2] in bone_names
             }
             for prop_event in prop_events_manifest:
                 attachment = prop_event.get("attachment")
@@ -215,7 +221,9 @@ def plan_story(
                         or not isinstance(attachment, str) or "." not in attachment):
                     continue
                 owner, hand = attachment.rsplit(".", 1)
-                if owner.casefold() != actor_name.casefold() or hand not in hand_chains:
+                if (owner.casefold() != actor_name.casefold() or hand not in hand_chains
+                        or hand not in attachment_points
+                        or not set(hand_chains[hand][:3]).issubset(bone_names)):
                     continue
                 prop = next((item for item in env.props if item.id == prop_event["prop_id"]), None)
                 if prop is None:
@@ -241,10 +249,7 @@ def plan_story(
                 "scale": 1.0, "z": float(actor_index + 1),
                 "motion": motion, "face_events": face_events,
                 "ik_events": ik_events,
-                "attachment_points": {
-                    "right_hand": {"bone": "right_hand", "offset": [0.0, 0.0]},
-                    "left_hand": {"bone": "left_hand", "offset": [0.0, 0.0]},
-                },
+                "attachment_points": attachment_points,
             })
             if actor.get("speech") or actor.get("dialogue"):
                 dialogue.append({"character": actor_name,
