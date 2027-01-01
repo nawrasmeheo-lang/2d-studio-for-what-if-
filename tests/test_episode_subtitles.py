@@ -73,7 +73,7 @@ class EpisodeSubtitleTests(unittest.TestCase):
                 "-c:a", "aac", str(video)
             ], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             subtitles.write_text(
-                "1\\n00:00:00,000 --> 00:00:00,900\\nAri: Hello\\n",
+                "1\n00:00:00,000 --> 00:00:00,900\nAri: Hello\n",
                 encoding="utf-8")
             self.assertTrue(embed_episode_subtitles(video, subtitles))
             probe = subprocess.run([
