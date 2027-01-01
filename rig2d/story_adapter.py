@@ -51,6 +51,8 @@ def resolve_prop_events(shot: dict, environment) -> list[dict]:
     raw_events = shot.get("prop_events", [])
     if not isinstance(raw_events, list):
         raise ValueError("shot prop_events must be a list")
+    if not raw_events:
+        return []
     by_id = {prop.id: prop for prop in environment.props}
     by_name = {prop.name.casefold(): prop for prop in environment.props}
     resolved = []
