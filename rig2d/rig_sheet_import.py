@@ -72,7 +72,7 @@ def import_rig_sheet(image_path: str | Path, output_dir: str | Path, *,
         "avoid": analysis.get("avoid", ["generic stickman redesign", "unrequested costume changes"]),
     }
     character_path = _generate_character(brief, package_root, provider, resume)
-    retained = package_root / "characters" / character_id / "source_rig_sheet" + source.suffix.lower()
+    retained = package_root / "characters" / character_id / f"source_rig_sheet{source.suffix.lower()}"
     retained.parent.mkdir(parents=True, exist_ok=True)
     if not retained.exists() or not resume:
         shutil.copy2(source, retained)
