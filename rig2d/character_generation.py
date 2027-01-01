@@ -136,13 +136,13 @@ LANDMARK_MEANINGS = {
 }
 
 
-def build_rig_reference_prompt() -> str:
+def build_rig_reference_prompt(canvas: tuple[int, int] = (1024, 1024)) -> str:
     """Reusable visual/structural contract for images and text-based character generation."""
     lines = [
         "RIG2D CHARACTER GENERATION CONTRACT — VERSION 1",
         "Generate a front-facing, animation-ready 2D character that fits the exact skeleton below.",
         "This is a structural asset contract, not merely an illustration prompt.",
-        "COORDINATE SYSTEM: shared 1024x1024 transparent RGBA canvas; x increases right, y increases down.",
+        f"COORDINATE SYSTEM: shared {canvas[0]}x{canvas[1]} transparent RGBA canvas; x increases right, y increases down.",
         "Use the character's own anatomical proportions, but all part images must share identical canvas registration.",
         "BONE HIERARCHY (child -> parent):",
     ]
@@ -170,10 +170,10 @@ def build_rig_reference_prompt() -> str:
     return "\n".join(lines)
 
 
-def rig_reference_schema() -> dict:
+def rig_reference_schema(canvas: tuple[int, int] = (1024, 1024)) -> dict:
     return {
         "version": 1,
-        "canvas": {"width": 1024, "height": 1024, "format": "PNG RGBA"},
+        "canvas": {"width": canvas[0], "height": canvas[1], "format": "PNG RGBA"},
         "bone_hierarchy": BONE_HIERARCHY,
         "layer_bindings": LAYER_BINDINGS,
         "layer_landmark_pairs": LAYER_LANDMARK_PAIRS,
@@ -261,7 +261,7 @@ Parts must have clean edges, sensible overlap at joints, and hidden overlap
 pixels under joints to prevent gaps during rotation. Do not bake shadows,
 background, or a floor into character layers.
 
-RIG2D BONE AND LAYER BINDING CONTRACT:\n{build_rig_reference_prompt()}\n\nOUTPUT D — JOINT LANDMARK DATA:
+RIG2D BONE AND LAYER BINDING CONTRACT:\n{build_rig_reference_prompt(brief.canvas)}\n\nOUTPUT D — JOINT LANDMARK DATA:
 Return a machine-readable "landmarks" object in character_manifest.json.
 Coordinates are pixel [x, y] positions on the shared front-view canvas.
 Include exactly these anatomical pivots: {", ".join(REQUIRED_LANDMARKS)}.
@@ -295,7 +295,7 @@ def build_generation_request(brief: CharacterBrief, character_id: str) -> dict[s
         "required_expressions": list(EXPRESSIONS),
         "required_landmarks": list(REQUIRED_LANDMARKS),
         "required_layers": list(REQUIRED_LAYERS),
-        "rig_schema": rig_reference_schema(),
+        "rig_schema": rig_reference_schema(brief.canvas),
         "optional_layers": list(OPTIONAL_LAYERS),
         "face_variant_layers": list(FACE_VARIANT_LAYERS),
         "prompt": build_character_prompt(brief),
@@ -360,6 +360,6 @@ def write_generation_request(brief: CharacterBrief, character_id: str, output_di
     request_path = target / "generation_request.json"
     request_path.write_text(json.dumps(request, ensure_ascii=False, indent=2), encoding="utf-8")
     (target / "generation_prompt.txt").write_text(request["prompt"], encoding="utf-8")
-    (target / "rig_reference_prompt.txt").write_text(build_rig_reference_prompt(), encoding="utf-8")
-    (target / "rig_schema.json").write_text(json.dumps(rig_reference_schema(), ensure_ascii=False, indent=2), encoding="utf-8")
+    (target / "rig_reference_prompt.txt").write_text(build_rig_reference_prompt(brief.canvas), encoding="utf-8")
+    (target / "rig_schema.json").write_text(json.dumps(rig_reference_schema(brief.canvas), ensure_ascii=False, indent=2), encoding="utf-8")
     return request_path
