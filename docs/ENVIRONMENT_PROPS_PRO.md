@@ -106,3 +106,16 @@ EnvironmentProp sprites are rendered independently by the existing camera-aware 
 - Attachment points and pickup/drop events are timeline data; hand/prop IK and automatic actor-follow attachment are future work.
 - Inventory and construction are deterministic core APIs. A full visual inventory UI, resource harvesting, placement gizmos and animated construction choreography are future enhancements.
 - Addons execute as trusted in-process Python and are not sandboxed.
+
+## Automatic story integration
+
+The normal character/world generation workflow now also generates environment props for every story location by default. It uses the scene visual prompts and AI storyboard prop actions as context, then writes each location's props into that environment.json. Use the existing AI world-generation action; no separate manual prop-generation step is required for the default path.
+
+The AI storyboard may return prop_events such as picking up an iron sword, moving a crate, opening a door or setting an object state. The story adapter resolves each prop name against the generated environment's prop IDs and writes validated timed events into each scene manifest. If a requested prop cannot be found, scene planning fails with a clear missing-prop error rather than silently dropping the action.
+
+The CLI also supports:
+- --no-props to skip automatic prop generation.
+- --max-props-per-environment N to set the generated object limit.
+- --prop-mode scene, building or complete to select scene dressing or construction-kit generation.
+
+Scene-mode generation is the default: it adds useful props and creates a blueprint only when the planner judges one relevant. Building mode explicitly requires a validated modular blueprint; complete mode asks for both scene dressing and a building plan.
