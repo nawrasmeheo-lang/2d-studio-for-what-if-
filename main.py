@@ -778,6 +778,18 @@ class Editor(QMainWindow):
             return json.dumps(result, ensure_ascii=False, indent=2)
         self.run_ai(work)
 
+    def ai_direct_world(self):
+        world_path, _ = QFileDialog.getOpenFileName(
+            self, "Select generated world manifest", "output",
+            "World manifest (world_manifest.json)")
+        if not world_path:
+            return
+        def work():
+            from rig2d.world_director import direct_world_package
+            result = direct_world_package(world_path)
+            return json.dumps(result, ensure_ascii=False, indent=2)
+        self.run_ai(work)
+
     def ai_image(self):
         prompt = self.image_prompt.text().strip()
         if not prompt:
