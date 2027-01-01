@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from rig2d.dialogue_audio import synthesize_manifest_dialogue, _default_voice_id
+from produce_story import _retime_manifest
 from rig2d.viseme_alignment import VISEME_SHAPES
 
 
@@ -79,6 +80,29 @@ class DialogueAudioTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "voice provider lock"):
                 synthesize_manifest_dialogue(manifest, root / "audio", provider_mode="openai")
 
+
+
+    def test_retime_manifest_scales_viseme_cues_with_other_timed_events(self):
+        with tempfile.TemporaryDirectory() as folder:
+            manifest = Path(folder) / "scene.json"
+            manifest.write_text(json.dumps({
+                "duration": 4,
+                "actors": [{
+                    "motion": [{"start": 1, "end": 2, "action": "talk"}],
+                    "face_events": [{"start": 1, "end": 2, "expression": "talking"}],
+                    "phonemes": [{"start": 1.25, "end": 1.5, "shape": "AA"}]
+                }],
+                "camera": [{"time": 2, "center": [0, 0]}]
+            }), encoding="utf-8")
+            _retime_manifest(manifest, 8)
+            saved = json.loads(manifest.read_text(encoding="utf-8"))
+            actor = saved["actors"][0]
+            self.assertEqual(actor["motion"][0]["start"], 2)
+            self.assertEqual(actor["face_events"][0]["end"], 4)
+            self.assertEqual(actor["phonemes"][0], {
+                "start": 2.5, "end": 3.0, "shape": "AA"
+            })
+            self.assertEqual(saved["camera"][0]["time"], 4)
 
 if __name__ == "__main__":
     unittest.main()
