@@ -77,6 +77,14 @@ class ReferenceMotionTests(unittest.TestCase):
         self.assertAlmostEqual(a["torso"].rotation, b["torso"].rotation, places=10)
         self.assertAlmostEqual(a["torso"].x, b["torso"].x, places=10)
 
+    def test_gait_adds_opposed_ankle_roll_and_head_stabilization(self):
+        event = MotionEvent(0, 2, "walk", fade_in=.01, fade_out=.01)
+        pose = self.controller.sample(1 / 6, (event,))
+        self.assertLess(pose["left_foot"].rotation, 0.)
+        self.assertGreater(pose["right_foot"].rotation, 0.)
+        self.assertNotEqual(pose["root"].rotation, 0.)
+        self.assertNotEqual(pose["head"].rotation, 0.)
+
     def test_locomotion_moves_torso_weight_between_support_sides(self):
         event = MotionEvent(0, 2, "walk", fade_in=.01, fade_out=.01)
         left_shift = self.controller.sample(1 / 6, (event,))["torso"].x
