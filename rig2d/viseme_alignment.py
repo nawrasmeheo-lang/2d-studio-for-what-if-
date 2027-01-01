@@ -108,8 +108,13 @@ def text_to_visemes(text: str) -> list[str]:
             i += 1
             continue
         if char == "ّ":
-            if result and result[-1] != "SIL" and result[-1] not in vowels:
-                result.append(result[-1])
+            # Unicode normalization may reorder shadda after a vowel mark.
+            # Find the preceding consonant rather than only inspecting the
+            # immediately preceding emitted pose.
+            previous = next((shape for shape in reversed(result)
+                             if shape != "SIL" and shape not in vowels), None)
+            if previous is not None:
+                result.append(previous)
             i += 1
             continue
         if char in _ARABIC_IGNORED_MARKS:
