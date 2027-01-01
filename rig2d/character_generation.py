@@ -167,7 +167,7 @@ def build_rig_reference_prompt() -> str:
         "REQUIRED OUTPUT: four model views, separate transparent body-part PNGs, facial feature overlays, and normalized landmark coordinates.",
         "If the image model cannot provide exact landmark JSON, do not guess silently: mark landmarks as needing calibration and retain the default template for importer validation.",
     ])
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def rig_reference_schema() -> dict:
