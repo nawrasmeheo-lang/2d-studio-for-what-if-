@@ -32,7 +32,7 @@ def _retime_manifest(path: Path, duration: float) -> None:
     scale = duration / old_duration
     data["duration"] = float(duration)
     for actor in data.get("actors", []):
-        for key in ("motion", "face_events"):
+        for key in ("motion", "face_events", "phonemes"):
             for event in actor.get(key, []):
                 for field in ("start", "end"):
                     if field in event:
