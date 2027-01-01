@@ -1,4 +1,4 @@
-"""Environment props addon: AI-generated tools, furniture, kitchenware and architecture."""
+"""Environment props addon: interactive props, crafting-ready packs and building kits."""
 from PySide6.QtCore import QObject, QThread, Signal
 from PySide6.QtWidgets import QFileDialog, QGroupBox, QLabel, QMessageBox, QInputDialog, QVBoxLayout
 
@@ -9,17 +9,22 @@ class PropsWorker(QObject):
     finished = Signal(object)
     failed = Signal(str)
 
-    def __init__(self, path, description, provider):
+    def __init__(self, path, description, provider, mode, max_props, categories):
         super().__init__()
         self.path = path
         self.description = description
         self.provider = provider
+        self.mode = mode
+        self.max_props = max_props
+        self.categories = categories
 
     def run(self):
         try:
             from rig2d.environment_props import generate_environment_props
             result = generate_environment_props(
-                self.path, self.description, provider=self.provider, resume=True
+                self.path, self.description, provider=self.provider, resume=True,
+                mode=self.mode, max_props=self.max_props, categories=self.categories,
+                include_blueprints=self.mode in {"building", "complete"},
             )
             self.finished.emit(result)
         except Exception as exc:
@@ -32,31 +37,33 @@ class EnvironmentPropsAddon:
 
     def start(self, context):
         context.services["contribute"](Contribution(
-            "ui.panel", "environment-props.library", "Environment Props",
+            "ui.panel", "environment-props.library", "Environment Props Pro",
             self.create_panel,
-            metadata={"description": "AI-generated environment objects and set dressing"},
+            metadata={"description": "AI world props, interactions, crafting and modular building"},
         ))
         context.services["contribute"](Contribution(
-            "tool", "environment-props.generate", "AI: Populate environment with props",
+            "tool", "environment-props.generate", "AI: Build a detailed environment pack",
             self.generate,
         ))
 
     @staticmethod
     def create_panel(parent):
-        group = QGroupBox("ENVIRONMENT PROPS — AI SET DRESSING")
+        group = QGroupBox("ENVIRONMENT PROPS PRO — WORLD BUILDER")
         layout = QVBoxLayout(group)
         info = QLabel(
-            "ولّد أغراضاً منفصلة ومرتبة داخل البيئة: أسلحة وأدوات، أثاث، أدوات مطبخ، "
-            "أبواب ونوافذ ومواد بناء، وزينة ونباتات. تُحفظ كطبقات PNG شفافة مستقلة "
-            "مع مواضع وعمق، ويمكن إعادة تشغيل التوليد دون إعادة إنشاء الطبقات السليمة."
+            "حوّل المكان إلى عالم غني بالأغراض المستقلة: أسلحة وأدوات، أثاث، مطبخ، "
+            "مواد وقطع بناء، أبواب ونوافذ وأسقف، نباتات وزينة. لكل غرض موقع وحجم وعمق "
+            "وتصنيف وتفاعل وحالات بصرية ونقاط تثبيت اختيارية. أنشئ أيضاً مخططات منازل "
+            "مقسّمة إلى أساسات وجدران وأسقف ومراحل بناء مع مواد ومتطلبات."
         )
         info.setWordWrap(True)
         layout.addWidget(info)
-        categories = QLabel(
-            "Weapons & tools · Furniture · Kitchen · Architecture · Decoration · Nature"
+        capabilities = QLabel(
+            "Pickup / Drop · Open / Close · Use / Activate · Break / Repair · "
+            "Inventory / Recipes · Grid-snapped house blueprints"
         )
-        categories.setWordWrap(True)
-        layout.addWidget(categories)
+        capabilities.setWordWrap(True)
+        layout.addWidget(capabilities)
         return group
 
     def generate(self, editor):
@@ -66,27 +73,56 @@ class EnvironmentPropsAddon:
         if not path:
             return
         description, accepted = QInputDialog.getMultiLineText(
-            editor, "Scene context",
-            "Describe this location and what is happening here:",
-            "A lived-in place with objects that fit the story and leave clear space for character action."
+            editor, "World context",
+            "Describe the place, its inhabitants and what should be happening there:",
+            "A lived-in location with story-relevant objects, practical storage, work areas and clear paths for character action."
         )
         if not accepted or not description.strip():
             return
+        modes = ["scene", "building", "complete"]
+        mode, accepted = QInputDialog.getItem(
+            editor, "Generation mode", "Choose scene dressing, a building kit, or both:",
+            modes, 0, False
+        )
+        if not accepted:
+            return
+        categories = None
+        if mode == "scene":
+            options = [
+                ("all", None), ("weapons_tools", ["weapons_tools"]),
+                ("furniture", ["furniture"]), ("kitchen", ["kitchen"]),
+                ("architecture", ["architecture"]), ("decoration", ["decoration"]),
+                ("nature", ["nature"]), ("materials", ["materials"]),
+                ("containers", ["containers"]),
+            ]
+            selected, accepted = QInputDialog.getItem(
+                editor, "Category filter", "Choose a category or all categories:",
+                [entry[0] for entry in options], 0, False
+            )
+            if not accepted:
+                return
+            categories = next(value for label, value in options if label == selected)
+        max_props, accepted = QInputDialog.getInt(
+            editor, "Object count", "Maximum generated objects:", 12, 1, 24, 1
+        )
+        if not accepted:
+            return
         provider, accepted = QInputDialog.getItem(
-            editor, "AI provider", "Image and prop planning provider:", ["openai", "gemini"], 0, False
+            editor, "AI provider", "Image and prop planning provider:",
+            ["openai", "gemini"], 0, False
         )
         if not accepted:
             return
 
         thread = QThread(editor)
-        worker = PropsWorker(path, description, provider)
+        worker = PropsWorker(path, description, provider, mode, max_props, categories)
         worker.moveToThread(thread)
         thread.started.connect(worker.run)
         worker.finished.connect(lambda result: editor.tool_status(
-            f"Generated {len(result['props'])} environment props."
+            f"Generated {len(result['props'])} props and {len(result.get('blueprints', []))} blueprints."
         ))
         worker.failed.connect(lambda message: QMessageBox.warning(
-            editor, "Environment props generation failed", message
+            editor, "Environment generation failed", message
         ))
         worker.finished.connect(thread.quit)
         worker.failed.connect(thread.quit)
