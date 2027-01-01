@@ -48,3 +48,21 @@ The compositor sorts surfaces from lower depth (farther) to higher depth (nearer
 - Fog and particles are procedural overlays, not volumetric effects.
 - This path is not yet the default route in the legacy story-only `generate.py` GUI.
 - The full CI suite is being repaired; a green run is required before calling this production-ready.
+
+
+## Advanced motion envelopes and secondary chains
+
+Each scene motion event can optionally set `fade_in` and `fade_out` in seconds.
+The event keeps its existing smooth pulse envelope and applies smoothstep ramps
+at both ends, reducing abrupt starts/stops when the director schedules short
+actions or overlapping beats. Defaults are 0.12 seconds; set either value to
+zero for an immediate edge.
+
+Actors may also declare optional `chain_bindings` in the scene manifest for
+secondary follow-through such as long hair, hoodie strings, coat tails or loose
+accessories. Each binding specifies a rig `root`, ordered child `bones`,
+segment `lengths`, optional `direction`, `frequency` and `damping`.
+The scene loader validates the chain against the character hierarchy and the
+production adapter passes it to deterministic secondary-rig playback. Chains
+must already exist in the character skeleton; this does not invent bones or
+separate flattened artwork into new layers.
