@@ -56,7 +56,9 @@ class MotionEvent:
         fade_out = 1. if self.fade_out == 0 else apply_easing(
             (self.end - t) / self.fade_out, self.fade_curve
         )
-        return self.strength * min(fade_in, fade_out)
+        # Multiplication keeps the overlap region smooth. A hard minimum has
+        # a visible slope corner where attack and release envelopes cross.
+        return self.strength * fade_in * fade_out
 
 
 class MotionController:
