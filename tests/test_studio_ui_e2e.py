@@ -11,6 +11,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
+pytest.importorskip("PySide6", reason="desktop UI tests require PySide6")
+
 from PySide6.QtWidgets import QApplication, QMessageBox, QPushButton
 
 from main import Editor
