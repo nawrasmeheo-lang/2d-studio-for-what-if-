@@ -657,6 +657,7 @@ class Editor(QMainWindow):
         rosterbtn=QPushButton("Browse roster JSON"); rosterbtn.clicked.connect(lambda:self.pick_file(self.character_roster,"JSON files (*.json)")); rosterrow.addWidget(rosterbtn)
         form.addRow("Character roster (name to asset / voice identity, optional)",rosterrow)
         storybtn=QPushButton("AI: Plan story into scenes"); storybtn.clicked.connect(self.ai_plan_story); form.addRow(storybtn)
+        worldbtn=QPushButton("AI: Generate characters + environments"); worldbtn.clicked.connect(self.ai_generate_character_world); form.addRow(worldbtn)
         self.image_prompt=QLineEdit(); self.image_prompt.setPlaceholderText("Describe an original 2D background or concept image")
         form.addRow("Image prompt",self.image_prompt)
         imagebtn=QPushButton("Generate image asset"); imagebtn.clicked.connect(self.ai_image); form.addRow(imagebtn)
@@ -759,6 +760,22 @@ class Editor(QMainWindow):
                 "summary": plan["summary"],
                 "resumed": plan["checkpoint"]["resumed"],
             }, ensure_ascii=False, indent=2)
+        self.run_ai(work)
+
+    def ai_generate_character_world(self):
+        plan_path, _ = QFileDialog.getOpenFileName(
+            self, "Select saved story plan", "output", "Story plan (*.json)")
+        if not plan_path:
+            return
+        output = QFileDialog.getExistingDirectory(
+            self, "Choose character and environment output folder", "output")
+        if not output:
+            return
+        provider = self.selected_provider()
+        def work():
+            from rig2d.character_world import generate_character_world
+            result = generate_character_world(plan_path, output, provider=provider, resume=True)
+            return json.dumps(result, ensure_ascii=False, indent=2)
         self.run_ai(work)
 
     def ai_image(self):
