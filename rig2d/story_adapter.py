@@ -163,7 +163,7 @@ def plan_story(
             raise ValueError("shot duration must be positive")
         prop_events_manifest = resolve_prop_events(shot, env)
         shot_type = shot.get("shot_type", "wide")
-        camera = plan_camera_keys(shot, env.size)
+        camera = plan_camera_keys({**shot, "duration": shot_duration}, env.size)
         actors_manifest = []
         dialogue = []
         identities = {}
