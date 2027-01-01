@@ -4,6 +4,7 @@ from rig2d.core import Bone, Rig, Transform, Vertex
 from rig2d.character import Character
 from rig2d.raster import Part
 from rig2d.auto_mesh import grid_skin
+from rig2d.playback import PerformancePlayer
 
 class VisemeRenderTests(unittest.TestCase):
     def test_viseme_changes_pixels_and_follows_head_bone(self):
@@ -21,6 +22,13 @@ class VisemeRenderTests(unittest.TestCase):
         self.assertNotEqual(closed.tobytes(),opened.tobytes())
         moved=character.render({"head":Transform(0,-70,.2)},(128,160),safe=True,viseme="AA")
         self.assertNotEqual(opened.tobytes(),moved.tobytes())
+        player=PerformancePlayer(character,phonemes=(
+            {"start":0.0,"end":0.25,"shape":"M"},
+            {"start":0.25,"end":0.75,"shape":"AA"},
+        ))
+        player_closed=player.frame(.1,(128,160),safe=True)
+        player_open=player.frame(.5,(128,160),safe=True)
+        self.assertNotEqual(player_closed.tobytes(),player_open.tobytes())
 
 if __name__=="__main__":
     unittest.main()
