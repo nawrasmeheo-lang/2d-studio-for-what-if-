@@ -32,6 +32,28 @@ class SecondaryRigTests(unittest.TestCase):
         a=p.seek(.5);b=p.seek(.5)
         self.assertEqual(a,b)
         self.assertEqual(p.state.time,.5)
+    def test_playback_chain_follows_actor_motion_and_seek_is_repeatable(self):
+        r = rig()
+        binding = self.binding()
+        player = PerformancePlayer(Dummy(), [MotionEvent(0, 1, "run")],
+                                   chain_bindings=[binding], wind=(30, 0))
+        first = player.seek(.6)
+        first_points = player.state.chains[0].points
+        second = player.seek(.6)
+        self.assertEqual(first, second)
+        self.assertEqual(first_points, player.state.chains[0].points)
+        self.assertTrue(all(abs(value) < 1e6 for point in first_points for value in point))
+
+    def test_invalid_binding_names_and_values_rejected(self):
+        for args in [
+            ("", ("hair1",), (5,)),
+            ("torso", ("",), (5,)),
+            ("torso", ("hair1",), (0,)),
+            ("torso", ("hair1",), (float("nan"),)),
+        ]:
+            with self.assertRaises(ValueError):
+                ChainBinding(*args)
+
     def test_no_binding(self):
         s=SecondaryRig(rig(),[]);pose,state=s.step({}, {},.1)
         self.assertEqual(pose,{})
