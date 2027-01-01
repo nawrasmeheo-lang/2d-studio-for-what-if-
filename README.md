@@ -337,7 +337,7 @@ pose changes. A full live TTS run still requires configured provider credentials
 
 ### Automatic episode subtitles (fourth production stage)
 
-The long-form story exporter now writes an SRT subtitle file beside the MP4. It combines dialogue from each shot on the full episode timeline, preserves speaker labels, sorts cues by start time, and validates that every cue stays within its source shot. The subtitle file is a sidecar asset; it is not burned into the MP4 image.
+The long-form story exporter now writes an SRT subtitle file beside the MP4. It combines dialogue from each shot on the full episode timeline, preserves speaker labels, sorts cues by start time, and validates that every cue stays within its source shot. The SRT is retained as a sidecar file and is also muxed into the MP4 as a selectable `mov_text` subtitle track; it is not burned into the picture.
 
 
 ### Long-form render resume
@@ -346,3 +346,6 @@ Episode production now resumes at shot boundaries. Each completed shot is render
 
 
 When a shot is stretched to fit a long-form target runtime, dialogue cue start/end times are scaled alongside motion, face, viseme and camera events. This keeps synthesized speech placement and SRT subtitle timing aligned with the retimed picture.
+
+
+Dialogue audio resume: each synthesized line is cached with a SHA-256 signature over its text, provider, voice and delivery instructions. On restart, a valid normalized WAV is reused only when the signature matches and the WAV can be read; otherwise that line is regenerated. This avoids repeating paid TTS requests for unchanged dialogue while allowing changed text or voice settings to invalidate the cache.
