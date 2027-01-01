@@ -311,3 +311,25 @@ See `docs/unified_scene_production.md` for the manifest contract.
 - Optional looping music has a configurable gain and is automatically ducked under dialogue using FFmpeg sidechain compression.
 - This mixer combines dialogue, effects and music into the existing MP4 export path; sound-effect source assets must currently be supplied as audio files.
 - The text-to-viseme aligner currently estimates mouth-shape timing from text and measured speech duration. Full 43-shape visual phoneme deformation still requires runtime renderer integration and visual validation.
+
+
+## Automatic dialogue, lip sync, music and sound effects
+
+The story exporter now keeps dialogue audio on the episode-wide timeline while
+keeping facial and viseme cues local to each individual shot. During playback,
+the character renderer samples the active cue and draws a procedural mouth pose
+attached to the head bone. The current Arabic/English grapheme-to-viseme
+alignment is an approximation based on the generated WAV duration; it is not
+forced-aligned acoustic phoneme recognition, and mouth landmarks should be
+checked for each generated character.
+
+The episode exporter also creates a continuous offline music bed based on the
+first scene's mood and synthesizes timed footsteps, jumps, landings, impacts,
+and whooshes from actor motion events. Dialogue, effects and music are mixed
+into the final MP4; music is automatically ducked under dialogue. These are
+procedural first-pass sounds, not AI-composed music or recorded Foley. Replace
+the generated WAV files with licensed or authored assets when higher fidelity
+is needed.
+
+New module tests cover audio file generation, event timing and rendered mouth
+pose changes. A full live TTS run still requires configured provider credentials.
