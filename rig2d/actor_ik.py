@@ -78,7 +78,7 @@ def solve_chain(rig, pose, root, mid, tip, target, bend=1, weight=1.0):
     distance = hypot(target[0]-a[0], target[1]-a[1])
     reachable = abs(l1-l2) <= distance <= l1+l2
     elbow, _ = solve(a, target, l1, l2, bend)
-    root_delta = _angle(b, elbow) - _angle(a, b)
+    root_delta = _angle(a, elbow) - _angle(a, b)
     root_delta = (root_delta + pi) % (2*pi) - pi
     current = out[root]
     out[root] = Transform(current.x, current.y, current.rotation + root_delta*weight,
