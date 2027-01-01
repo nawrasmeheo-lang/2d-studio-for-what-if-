@@ -58,7 +58,9 @@ class UnifiedSceneSession:
                     raise TypeError("invalid placement")
                 set_ik_transform = getattr(track.player, "set_ik_world_transform", None)
                 if callable(set_ik_transform):
-                    set_ik_transform(placement.position, placement.anchor, placement.scale)
+                    set_ik_transform(
+                        lambda sample_time, resolver=track.placement: resolver(sample_time)
+                    )
                 surfaces.append(actor_surface(
                     track.player, time, camera, viewport, placement, quality, safe
                 ))
