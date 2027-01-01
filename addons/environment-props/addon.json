@@ -1,0 +1,8 @@
+{
+  "id": "environment-props",
+  "version": "1.0.0",
+  "api": 1,
+  "requires": [],
+  "provides": ["ui.panel", "tool"],
+  "entry": "plugin.py"
+}
