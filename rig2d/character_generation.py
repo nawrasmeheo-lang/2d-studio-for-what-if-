@@ -51,7 +51,16 @@ whose approved brief specifies a different costume.
 """ 
 
 
-def build_visual_style_reference() -> str:
+def build_visual_style_reference(style: str | None = None) -> str:
+    """Return the supplied character art direction, never force one universal species/style."""
+    if isinstance(style, str) and style.strip():
+        return (
+            "CHARACTER-SPECIFIC ART DIRECTION (highest priority):\\n"
+            + style.strip()
+            + "\\nPreserve the reference character's own design language, anatomy, silhouette, "
+              "face, costume and proportions. Do not convert it into a stickman or another "
+              "unrequested style."
+        )
     return DEFAULT_VISUAL_STYLE_REFERENCE.strip()
 
 
@@ -165,14 +174,14 @@ LANDMARK_MEANINGS = {
 }
 
 
-def build_rig_reference_prompt(canvas: tuple[int, int] = (1024, 1024)) -> str:
+def build_rig_reference_prompt(canvas: tuple[int, int] = (1024, 1024),\n                              visual_style: str | None = None) -> str:
     """Reusable visual/structural contract for images and text-based character generation."""
     lines = [
         "RIG2D CHARACTER GENERATION CONTRACT — VERSION 1",
         "Generate a front-facing, animation-ready 2D character that fits the exact skeleton below.",
         "This is a structural and visual asset contract, not merely an illustration prompt.",
         "VISUAL STYLE REFERENCE:",
-        build_visual_style_reference(),
+        build_visual_style_reference(visual_style),
         f"COORDINATE SYSTEM: shared {canvas[0]}x{canvas[1]} transparent RGBA canvas; x increases right, y increases down.",
         "Use the character's own anatomical proportions, but all part images must share identical canvas registration.",
         "BONE HIERARCHY (child -> parent):",
@@ -292,7 +301,7 @@ Parts must have clean edges, sensible overlap at joints, and hidden overlap
 pixels under joints to prevent gaps during rotation. Do not bake shadows,
 background, or a floor into character layers.
 
-RIG2D BONE AND LAYER BINDING CONTRACT:\n{build_rig_reference_prompt(brief.canvas)}\n\nOUTPUT D — JOINT LANDMARK DATA:
+RIG2D BONE AND LAYER BINDING CONTRACT:\n{build_rig_reference_prompt(brief.canvas, brief.visual_style)}\n\nOUTPUT D — JOINT LANDMARK DATA:
 Return a machine-readable "landmarks" object in character_manifest.json.
 Coordinates are pixel [x, y] positions on the shared front-view canvas.
 Include exactly these anatomical pivots: {", ".join(REQUIRED_LANDMARKS)}.
