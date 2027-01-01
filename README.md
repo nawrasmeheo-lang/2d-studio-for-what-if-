@@ -280,3 +280,15 @@ on PATH. Generated line WAV/MP3 intermediates are stored in the episode's
 ## Pro Render native vector preview
 
 The optional Pro Render addon includes a Rust extension that creates a Direct3D 11 device and a Direct2D device context on the same DXGI device. On Windows it can render rectangles, ellipses and lines to RGBA frames; Pillow remains the automatic CPU fallback. Direct3D 12 is not required. Build and API details are in [the Pro Render guide](addons/pro-render/README.md). In this first preview, the native primitive API is available separately; the existing scene-session and MP4 export path remains Python-based.
+
+
+### Importing a visual character rig sheet
+
+Use **AI: Import character rig sheet image** in the desktop AI panel and choose a
+PNG, JPEG or WEBP sheet. A vision model extracts the main character's appearance,
+costume, palette and distinctive traits. The existing character pipeline then
+rebuilds the design as separate transparent body-part images, a native Rig2D
+skeleton, identity data and a character JSON asset. The original sheet and its
+analysis are retained in the package. This is a reconstruction workflow, not
+automatic pixel-perfect slicing of the flattened reference sheet; joint pivots
+use the rig proportion template until calibrated and reviewed.
