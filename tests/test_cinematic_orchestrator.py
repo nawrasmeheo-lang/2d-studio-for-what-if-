@@ -48,6 +48,26 @@ class CinematicShotReviewTests(unittest.TestCase):
             self.assertTrue(approved_report["approved"])
             require_approved_shots([approved_report])
 
+
+    def test_changed_render_invalidates_previous_manual_approval(self):
+        with tempfile.TemporaryDirectory() as folder:
+            shot = Path(folder) / "shot.mp4"
+            shot.write_bytes(b"first render")
+            probe = {"format": {"duration": "4.0"}, "streams": [
+                {"codec_type": "video", "width": 640, "height": 360}
+            ]}
+            with patch("rig2d.cinematic_orchestrator._probe", return_value=probe), \
+                 patch("rig2d.cinematic_orchestrator._preview", return_value=True):
+                report = inspect_shot(shot, 4.0, (1280, 720), folder)
+                Path(report["report"]).write_text(
+                    json.dumps({"approved": True, "shot_sha256": report["shot_sha256"]}),
+                    encoding="utf-8")
+                shot.write_bytes(b"changed render")
+                changed = inspect_shot(shot, 4.0, (1280, 720), folder)
+            self.assertFalse(changed["approved"])
+            with self.assertRaisesRegex(RuntimeError, "shot review"):
+                require_approved_shots([changed])
+
     def test_wrong_dimensions_require_review_and_block_auto_assembly(self):
         with tempfile.TemporaryDirectory() as folder:
             shot = Path(folder) / "shot.mp4"
