@@ -116,3 +116,17 @@
 - [x] Preserve authored props and non-background layers when refreshing environment backgrounds.
 - [x] Add tests for depth ordering, offscreen clipping and world resume preservation.
 - [ ] Verify all changes in CI against the final PR head.
+
+### Task 9: Materialize house blueprints in the environment
+
+**Files:**
+- Modify: rig2d/construction.py
+- Modify: addons/environment-props/plugin.py
+- Create: tests/test_blueprint_application.py
+
+- [x] Parse generated blueprint catalog entries into validated Blueprint objects.
+- [x] Apply parts in dependency order and snap placements to the construction grid.
+- [x] Create independent placed environment props from the generated source assets.
+- [x] Persist material consumption and environment changes with staged file replacement and rollback.
+- [x] Expose Build house from blueprint in the addon tools.
+- [ ] Verify the complete path in CI and in a real Studio session.
