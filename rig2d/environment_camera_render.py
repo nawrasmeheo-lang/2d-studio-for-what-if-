@@ -67,6 +67,14 @@ def render_camera(renderer, environment, camera, viewport,
             screen_y = height / 2 + (pose.position[1] - ey - (cy - ey) * prop.depth) * z
             if not isfinite(screen_x) or not isfinite(screen_y):
                 raise ValueError("prop camera transform overflow")
-            out.alpha_composite(sprite, (round(screen_x - sprite.width / 2),
-                                         round(screen_y - sprite.height / 2)))
+            left = round(screen_x - sprite.width / 2)
+            top = round(screen_y - sprite.height / 2)
+            right, bottom = left + sprite.width, top + sprite.height
+            clip_left, clip_top = max(0, left), max(0, top)
+            clip_right, clip_bottom = min(width, right), min(height, bottom)
+            if clip_left >= clip_right or clip_top >= clip_bottom:
+                continue
+            clipped = sprite.crop((clip_left - left, clip_top - top,
+                                   clip_right - left, clip_bottom - top))
+            out.alpha_composite(clipped, (clip_left, clip_top))
     return out
