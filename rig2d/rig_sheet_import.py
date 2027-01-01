@@ -76,10 +76,14 @@ def import_rig_sheet(image_path: str | Path, output_dir: str | Path, *,
     retained.parent.mkdir(parents=True, exist_ok=True)
     if not retained.exists() or not resume:
         shutil.copy2(source, retained)
+    # Resolve both paths before making them relative. On Windows, temporary paths
+    # may mix 8.3 short names (RUNNER~1) and long names (runneradmin).
+    package_root_resolved = package_root.resolve()
+    character_path_resolved = Path(character_path).expanduser().resolve()
     metadata = {
-        "source_image": retained.relative_to(package_root).as_posix(),
+        "source_image": retained.resolve().relative_to(package_root_resolved).as_posix(),
         "analysis": analysis,
-        "character_asset": character_path.relative_to(package_root).as_posix(),
+        "character_asset": character_path_resolved.relative_to(package_root_resolved).as_posix(),
         "conversion": "vision analysis + regenerated separated transparent layers + native Rig2D skeleton",
         "landmark_note": "Joint coordinates use the Rig2D proportion template unless calibrated in the app; a flattened sheet does not provide reliable per-layer pivots.",
     }
