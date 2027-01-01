@@ -187,7 +187,7 @@ def produce_story(story_path, environment, character, output, fps=24,
             _record_cached_shot(shot, manifest, fps, viewport, quality)
         shot_paths.append(shot)
     if len(shot_paths) == 1:
-        shot_paths[0].replace(output)
+        shutil.copy2(shot_paths[0], output)
     else:
         ffmpeg = shutil.which("ffmpeg")
         if not ffmpeg:
@@ -204,8 +204,6 @@ def produce_story(story_path, environment, character, output, fps=24,
             )
         finally:
             list_path.unlink(missing_ok=True)
-            for path in shot_paths:
-                path.unlink(missing_ok=True)
     audio_tracks = list(dialogue_tracks)
     music_path = output.with_name(output.stem + ".music.wav")
     mood = "calm"
