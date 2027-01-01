@@ -31,7 +31,7 @@ class Tests(unittest.TestCase):
             runtime.enable(addon_id)
         self.assertEqual(
             {item.id for item in runtime.contributions.snapshot("ui.panel")},
-            {"example.about"},
+            {"example.about", "environment-props.library"},
         )
         self.assertEqual(
             {item.id for item in runtime.contributions.snapshot("ui.command")},
@@ -39,7 +39,7 @@ class Tests(unittest.TestCase):
         )
         self.assertEqual(
             {item.id for item in runtime.contributions.snapshot("tool")},
-            {"example.inspect"},
+            {"example.inspect", "environment-props.generate", "environment-props.construct"},
         )
         engine = create_engine(runtime.contributions, "pro-render.engine", SpecializedRenderEngine)
         self.assertIsInstance(engine, SpecializedRenderEngine)
