@@ -37,6 +37,15 @@ class SceneMotionManifestTests(unittest.TestCase):
             self.assertEqual(binding.frequency,8)
             self.assertAlmostEqual(binding.damping,.72)
 
+    def test_scene_rejects_motion_outside_duration(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            (root/"env.json").write_text(json.dumps({"version":1,"size":[10,10],"layers":[],"anchors":{"floor":[5,8]}}),encoding="utf-8")
+            data={"version":1,"environment":"env.json","duration":1,"actors":[{"id":"hero","asset":"hero.json","anchor":"floor","motion":[{"start":0,"end":2,"name":"walk"}]}]}
+            (root/"scene.json").write_text(json.dumps(data),encoding="utf-8")
+            with self.assertRaisesRegex(ValueError,"outside scene duration"):
+                load_scene(root/"scene.json")
+
     def test_no_motion_defaults_empty(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)
