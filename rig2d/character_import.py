@@ -19,6 +19,9 @@ PART_BONES = {
     "thigh_left": "left_upper_leg", "shin_left": "left_lower_leg", "foot_left": "left_foot",
     "thigh_right": "right_upper_leg", "shin_right": "right_lower_leg", "foot_right": "right_foot",
     "eyes": "head", "eyebrows": "head", "mouth": "head", "hair_front": "head",
+    "hair_back": "hair_back_1", "hair_side": "hair_side_1",
+    "hoodie_strings": "hoodie_string_1", "coat_tail": "coat_tail_1",
+    "scarf_tail": "scarf_tail_1", "loose_accessory": "accessory_1",
     **{name: "head" for name in FACE_VARIANT_LAYERS},
 }
 DEFAULT_DEPTH_ORDER = (
@@ -87,6 +90,22 @@ def build_humanoid_bones(width: int, height: int, landmarks: Mapping | None = No
         local("right_lower_leg", "right_upper_leg", "hip_right", "knee_right"),
         local("right_foot", "right_lower_leg", "knee_right", "ankle_right"),
     ]
+    # Optional articulated secondary chains. Their pivots are deliberately
+    # attached to head/torso and continue as short, stable child segments.
+    secondary_specs = {
+        "hair_back": ("head", "hair_back", (0.0, -height * .13), (height * .09, height * .08)),
+        "hair_side": ("head", "hair_side", (0.0, -height * .08), (height * .07, height * .07)),
+        "hoodie_strings": ("torso", "hoodie_string", (-width * .025, -height * .40), (height * .045, height * .045)),
+        "coat_tail": ("torso", "coat_tail", (0.0, height * .18), (height * .12, height * .12)),
+        "scarf_tail": ("head", "scarf_tail", (width * .06, height * .04), (height * .09, height * .09)),
+        "loose_accessory": ("torso", "accessory", (width * .12, -height * .20), (height * .07, height * .07)),
+    }
+    for part_name, (parent, prefix, first_offset, segment) in secondary_specs.items():
+        first, second = f"{prefix}_1", f"{prefix}_2"
+        bones.extend([
+            {"name": first, "parent": parent, "rest": {"x": first_offset[0], "y": first_offset[1]}},
+            {"name": second, "parent": first, "rest": {"x": segment[0], "y": segment[1]}},
+        ])
     Rig([Bone(b["name"], b["parent"], Transform(**b["rest"])) for b in bones])
     return bones
 
@@ -172,6 +191,20 @@ def import_character_package(package_dir: str | Path, output_path: str | Path,
     supplied = landmarks if landmarks is not None else manifest.get("landmarks")
     points = _normalise_landmarks(width, height, supplied)
     bones = build_humanoid_bones(width, height, points)
+    secondary_specs = {
+        "hair_back": ("head", ("hair_back_1", "hair_back_2"), (height*.09, height*.08), (0., 1.), 7.0, .78),
+        "hair_side": ("head", ("hair_side_1", "hair_side_2"), (height*.07, height*.07), (1., .2), 9.0, .72),
+        "hoodie_strings": ("torso", ("hoodie_string_1", "hoodie_string_2"), (height*.045, height*.045), (0., 1.), 12.0, .62),
+        "coat_tail": ("torso", ("coat_tail_1", "coat_tail_2"), (height*.12, height*.12), (0., 1.), 5.0, .88),
+        "scarf_tail": ("head", ("scarf_tail_1", "scarf_tail_2"), (height*.09, height*.09), (1., .4), 6.0, .82),
+        "loose_accessory": ("torso", ("accessory_1", "accessory_2"), (height*.07, height*.07), (1., .3), 10.0, .68),
+    }
+    chain_bindings = []
+    for part_name, (parent, names, lengths, direction, frequency, damping) in secondary_specs.items():
+        if part_name in layer_names:
+            chain_bindings.append({"root": parent, "bones": list(names),
+                                   "lengths": list(lengths), "direction": list(direction),
+                                   "frequency": frequency, "damping": damping})
     quality = inspect_character_rig(points, layer_images, width, height)
     depths = _depth_values(manifest, layer_names)
 
@@ -200,6 +233,8 @@ def import_character_package(package_dir: str | Path, output_path: str | Path,
         "rig_source": "ai_landmarks" if supplied else "proportion_template",
         "landmarks": {name: list(value) for name, value in points.items()},
         "quality_report": quality, "bones": bones, "parts": parts,
+        "secondary_motion": {"wind": [0.0, 0.0], "gravity": [0.0, 30.0],
+                             "chain_bindings": chain_bindings},
     }
     output.write_text(json.dumps(character, ensure_ascii=False, indent=2), encoding="utf-8")
     return output
