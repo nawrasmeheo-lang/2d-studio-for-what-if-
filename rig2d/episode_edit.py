@@ -78,7 +78,7 @@ def build_episode_edit(manifest_paths, transition_seconds=0.16):
         data, duration = shot["data"], shot["duration"]
         mood = str(data.get("metadata", {}).get("mood", "calm")).lower()
         shot_type = str(data.get("metadata", {}).get("shot_type", "wide")).lower()
-        if index == 0 or mood in ("impact", "action") or shot_type == "action":
+        if index == 0 or mood in ("impact", "action", "tense") or shot_type == "action":
             transition = {"type": "cut", "duration": 0.0}
         elif shot["place"] != shots[index-1]["place"]:
             transition = {"type": "dip_to_black", "duration": min(0.28, transition_seconds*1.5)}
