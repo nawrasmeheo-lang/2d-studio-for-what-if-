@@ -338,3 +338,8 @@ pose changes. A full live TTS run still requires configured provider credentials
 ### Automatic episode subtitles (fourth production stage)
 
 The long-form story exporter now writes an SRT subtitle file beside the MP4. It combines dialogue from each shot on the full episode timeline, preserves speaker labels, sorts cues by start time, and validates that every cue stays within its source shot. The subtitle file is a sidecar asset; it is not burned into the MP4 image.
+
+
+### Long-form render resume
+
+Episode production now resumes at shot boundaries. Each completed shot is rendered to a temporary file, atomically promoted, and accompanied by a signature of its scene manifest and render settings. On the next run, a cached shot is reused only when the signature matches and FFprobe confirms a readable duration close to the manifest duration. If FFprobe is unavailable, the shot is safely rendered again. Use `--no-resume` to force a clean render. Episode assembly and audio muxing are still rerun so the final MP4 is rebuilt from the verified shot set.
