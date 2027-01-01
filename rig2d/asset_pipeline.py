@@ -89,9 +89,12 @@ def generate_asset(
     target.parent.mkdir(parents=True, exist_ok=True)
     prompt_sha = hashlib.sha256(prompt.encode("utf-8")).hexdigest()
     metadata_path = _metadata_path(target)
+    model = (os.getenv("OPENAI_IMAGE_MODEL", "gpt-image-1") if provider == "openai"
+             else os.getenv("GEMINI_IMAGE_MODEL", "gemini-2.0-flash-preview-image-generation"))
     expected = {
-        "version": 1, "provider": provider, "prompt_sha256": prompt_sha,
-        "size": size, "transparent": bool(transparent),
+        "version": 1, "provider": provider, "model": model,
+        "prompt_sha256": prompt_sha, "size": size,
+        "transparent": bool(transparent),
         "expected_size": list(expected_size) if expected_size else None,
     }
     if resume and target.is_file() and metadata_path.is_file():
