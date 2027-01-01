@@ -1341,8 +1341,9 @@ class Editor(QMainWindow):
             scenes = {}
             raw_scenes = data.get("scenes", {})
             if not isinstance(raw_scenes, dict): raise ValueError("Invalid scene data")
-            scene_count = max([int(key) + 1 for key in raw_scenes] + [3])
             saved_names = data.get("scene_names")
+            named_count = len(saved_names) if isinstance(saved_names, list) else 3
+            scene_count = max([int(key) + 1 for key in raw_scenes] + [named_count, 3])
             if not isinstance(saved_names, list) or len(saved_names) != scene_count:
                 saved_names = [f"Scene {index + 1:02d}" for index in range(scene_count)]
             from rig2d.studio_workspace import SceneCatalog
