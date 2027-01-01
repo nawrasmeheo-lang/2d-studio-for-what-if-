@@ -28,7 +28,7 @@ performance = sample_performance(
 )
 ```
 
-The attachment helper returns a world point that a prop renderer can use to place the held prop. The existing environment prop event's semantic attachment string remains compatible; full automatic actor-to-prop renderer wiring depends on the actor player's rig being supplied to the scene render adapter.
+The scene manifest carries IK events and named attachment points. `produce_scene.py` passes them into `PerformancePlayer`; the unified scene session converts rig-space sockets into world coordinates and the environment prop compositor moves attached props to those sockets on every sampled frame. Story pickup/attach actions naming `Character.right_hand` or `Character.left_hand` automatically create a reach IK track toward the prop.
 
 ## Batch 2 — Cinematic direction and episode finishing
 
@@ -50,6 +50,10 @@ The world-to-scene adapter also carries generated prop assets and visual state a
 - Existing version-1 scene manifests remain readable.
 - All sampling is deterministic and supports random-access time evaluation.
 - Camera and edit plans are machine-readable and feed the existing camera/FFmpeg pipeline; suggested crossfades and dip-to-black transitions are planning metadata, not yet a frame-blended FFmpeg transition renderer.
-- IK and attachment solving are provided as deterministic performance APIs. A custom actor player must call the composer and pass its resolved attachment points to its prop renderer.
+- IK and attachment solving are integrated into the built-in `PerformancePlayer` and unified scene prop compositor. Custom actor players can expose the same `set_ik_world_transform` and `attachment_positions` interface.
 - Identity checks verify asset-path continuity; they do not guarantee that an image model generated visually identical artwork.
 - Automated preflight checks structure and file references, not subjective visual quality. Live provider generation and frame-by-frame visual review are still required for visual QA.
+
+## Generated sidecars
+
+The story adapter writes a continuity report, edit plan and quality report next to its scene manifests. The edit plan currently records transition suggestions, pacing and dialogue timing; it does not yet render FFmpeg crossfade/dip-to-black transitions as composited video effects. The MP4 export still uses the existing shot assembly path.
