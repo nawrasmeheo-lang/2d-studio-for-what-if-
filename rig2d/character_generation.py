@@ -26,6 +26,166 @@ OPTIONAL_LAYERS = ("eyes", "eyebrows", "mouth", "hair_front")
 FACE_FEATURES = ("eyes", "eyebrows", "mouth")
 FACE_VARIANT_LAYERS = tuple(f"{feature}_{expression}" for expression in EXPRESSIONS for feature in FACE_FEATURES)
 
+BONE_HIERARCHY = {
+    "root": null,
+    "torso": "root",
+    "head": "torso",
+    "left_upper_arm": "torso",
+    "left_lower_arm": "left_upper_arm",
+    "left_hand": "left_lower_arm",
+    "right_upper_arm": "torso",
+    "right_lower_arm": "right_upper_arm",
+    "right_hand": "right_lower_arm",
+    "left_upper_leg": "root",
+    "left_lower_leg": "left_upper_leg",
+    "left_foot": "left_lower_leg",
+    "right_upper_leg": "root",
+    "right_lower_leg": "right_upper_leg",
+    "right_foot": "right_lower_leg"
+}
+LAYER_BINDINGS = {
+    "head": "head",
+    "torso": "torso",
+    "upper_arm_left": "left_upper_arm",
+    "forearm_left": "left_lower_arm",
+    "hand_left": "left_hand",
+    "upper_arm_right": "right_upper_arm",
+    "forearm_right": "right_lower_arm",
+    "hand_right": "right_hand",
+    "thigh_left": "left_upper_leg",
+    "shin_left": "left_lower_leg",
+    "foot_left": "left_foot",
+    "thigh_right": "right_upper_leg",
+    "shin_right": "right_lower_leg",
+    "foot_right": "right_foot"
+}
+LAYER_LANDMARK_PAIRS = {
+    "head": [
+        "neck",
+        "head_center"
+    ],
+    "torso": [
+        "hip_center",
+        "neck"
+    ],
+    "upper_arm_left": [
+        "shoulder_left",
+        "elbow_left"
+    ],
+    "forearm_left": [
+        "elbow_left",
+        "wrist_left"
+    ],
+    "hand_left": [
+        "wrist_left",
+        "wrist_left"
+    ],
+    "upper_arm_right": [
+        "shoulder_right",
+        "elbow_right"
+    ],
+    "forearm_right": [
+        "elbow_right",
+        "wrist_right"
+    ],
+    "hand_right": [
+        "wrist_right",
+        "wrist_right"
+    ],
+    "thigh_left": [
+        "hip_left",
+        "knee_left"
+    ],
+    "shin_left": [
+        "knee_left",
+        "ankle_left"
+    ],
+    "foot_left": [
+        "ankle_left",
+        "ankle_left"
+    ],
+    "thigh_right": [
+        "hip_right",
+        "knee_right"
+    ],
+    "shin_right": [
+        "knee_right",
+        "ankle_right"
+    ],
+    "foot_right": [
+        "ankle_right",
+        "ankle_right"
+    ]
+}
+LANDMARK_MEANINGS = {
+    "hip_center": "pelvis/root pivot, centered between the hips",
+    "neck": "neck pivot at the base of the skull",
+    "head_center": "visual center of the head, not a rotation pivot",
+    "shoulder_left": "left shoulder joint",
+    "elbow_left": "left elbow hinge",
+    "wrist_left": "left wrist hinge",
+    "shoulder_right": "right shoulder joint",
+    "elbow_right": "right elbow hinge",
+    "wrist_right": "right wrist hinge",
+    "hip_left": "left hip joint",
+    "knee_left": "left knee hinge",
+    "ankle_left": "left ankle hinge",
+    "hip_right": "right hip joint",
+    "knee_right": "right knee hinge",
+    "ankle_right": "right ankle hinge",
+}
+
+
+def build_rig_reference_prompt() -> str:
+    """Reusable visual/structural contract for images and text-based character generation."""
+    lines = [
+        "RIG2D CHARACTER GENERATION CONTRACT — VERSION 1",
+        "Generate a front-facing, animation-ready 2D character that fits the exact skeleton below.",
+        "This is a structural asset contract, not merely an illustration prompt.",
+        "COORDINATE SYSTEM: shared 1024x1024 transparent RGBA canvas; x increases right, y increases down.",
+        "Use the character's own anatomical proportions, but all part images must share identical canvas registration.",
+        "BONE HIERARCHY (child -> parent):",
+    ]
+    lines.extend(f"- {bone}: " + (parent if parent else "ROOT") for bone, parent in BONE_HIERARCHY.items())
+    lines.append("LAYER -> bind_bone -> start/end landmarks:")
+    for layer, bone in LAYER_BINDINGS.items():
+        start, end = LAYER_LANDMARK_PAIRS[layer]
+        lines.append(f"- {layer} -> {bone} -> {start} to {end}")
+    lines.append("LANDMARK DEFINITIONS:")
+    lines.extend(f"- {name}: {meaning}" for name, meaning in LANDMARK_MEANINGS.items())
+    lines.extend([
+        "ANATOMICAL RULES:",
+        "- Left and right always mean the character's own anatomical left and right, not viewer left/right.",
+        "- Arms connect shoulder -> elbow -> wrist; legs connect hip -> knee -> ankle.",
+        "- Put each joint pivot exactly at the center of its hinge and preserve hidden overlap pixels beyond both ends.",
+        "- Do not fuse adjacent limbs; do not crop hands, shoes, head, or clothing.",
+        "- Torso includes pelvis; head is a separate piece; shoes/feet remain separate pieces.",
+        "- Every layer must be isolated, non-empty, transparent outside its silhouette, and aligned to the same canvas.",
+        "- Keep front/three-quarter/side/back views and expression variations on-model with identical proportions and costume.",
+        "- Never draw bone lines, colored rig guides, labels, arrows, text, watermarks, or a checkerboard into production character layers.",
+        "- Return the exact layer names and bone names above; do not rename, translate, or invent joints.",
+        "REQUIRED OUTPUT: four model views, separate transparent body-part PNGs, facial feature overlays, and normalized landmark coordinates.",
+        "If the image model cannot provide exact landmark JSON, do not guess silently: mark landmarks as needing calibration and retain the default template for importer validation.",
+    ])
+    return "\\n".join(lines)
+
+
+def rig_reference_schema() -> dict:
+    return {
+        "version": 1,
+        "canvas": {"width": 1024, "height": 1024, "format": "PNG RGBA"},
+        "bone_hierarchy": BONE_HIERARCHY,
+        "layer_bindings": LAYER_BINDINGS,
+        "layer_landmark_pairs": LAYER_LANDMARK_PAIRS,
+        "landmark_meanings": LANDMARK_MEANINGS,
+        "required_landmarks": list(REQUIRED_LANDMARKS),
+        "required_layers": list(REQUIRED_LAYERS),
+        "rig_schema": rig_reference_schema(),
+        "expressions": list(EXPRESSIONS),
+        "views": list(VIEWS),
+    }
+
+
 
 @dataclass(frozen=True)
 class CharacterBrief:
@@ -102,7 +262,7 @@ Parts must have clean edges, sensible overlap at joints, and hidden overlap
 pixels under joints to prevent gaps during rotation. Do not bake shadows,
 background, or a floor into character layers.
 
-OUTPUT D — JOINT LANDMARK DATA:
+RIG2D BONE AND LAYER BINDING CONTRACT:\n{build_rig_reference_prompt()}\n\nOUTPUT D — JOINT LANDMARK DATA:
 Return a machine-readable "landmarks" object in character_manifest.json.
 Coordinates are pixel [x, y] positions on the shared front-view canvas.
 Include exactly these anatomical pivots: {", ".join(REQUIRED_LANDMARKS)}.
@@ -200,4 +360,6 @@ def write_generation_request(brief: CharacterBrief, character_id: str, output_di
     request_path = target / "generation_request.json"
     request_path.write_text(json.dumps(request, ensure_ascii=False, indent=2), encoding="utf-8")
     (target / "generation_prompt.txt").write_text(request["prompt"], encoding="utf-8")
+    (target / "rig_reference_prompt.txt").write_text(build_rig_reference_prompt(), encoding="utf-8")
+    (target / "rig_schema.json").write_text(json.dumps(rig_reference_schema(), ensure_ascii=False, indent=2), encoding="utf-8")
     return request_path
