@@ -5,7 +5,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from rig2d.core import Bone, Rig, Transform
-from rig2d.motion_controller import MotionController, MotionEvent\nfrom rig2d.secondary import FootLock
+from rig2d.motion_controller import MotionController, MotionEvent
+from rig2d.secondary import FootLock
 
 
 class ReferenceMotionTests(unittest.TestCase):
