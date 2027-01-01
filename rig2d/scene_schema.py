@@ -6,6 +6,7 @@ from .motion_controller import MotionEvent
 from .face_animation import ExpressionEvent
 from .secondary_rig import ChainBinding
 from .viseme_alignment import VISEME_SHAPES
+from .prop_system import PropEvent
 
 def point(value):
     if len(value)!=2 or not all(isfinite(v) for v in value):
@@ -63,6 +64,7 @@ class Scene:
     actors: tuple = ()
     camera: tuple = ()
     metadata: dict = field(default_factory=dict)
+    prop_events: tuple = ()
     def __post_init__(self):
         if not isinstance(self.environment,Environment): raise TypeError("environment required")
         if not isfinite(self.duration) or self.duration<=0: raise ValueError("invalid duration")
@@ -70,6 +72,10 @@ class Scene:
         if len({a.id for a in self.actors})!=len(self.actors): raise ValueError("duplicate actor")
         if any(a.anchor not in self.environment.anchors for a in self.actors): raise ValueError("unknown anchor")
         if not all(isinstance(k,CameraKey) for k in self.camera): raise TypeError("invalid camera key")
+        if not all(isinstance(event, PropEvent) for event in self.prop_events): raise TypeError("invalid prop event")
+        prop_ids = {prop.id for prop in self.environment.props}
+        if any(event.prop_id not in prop_ids for event in self.prop_events): raise ValueError("prop event references unknown environment prop")
+        if any(event.end > self.duration for event in self.prop_events): raise ValueError("prop event outside scene duration")
         if any(a.time>=b.time for a,b in zip(self.camera,self.camera[1:])): raise ValueError("camera keys must be ordered")
         if any(k.time>self.duration for k in self.camera): raise ValueError("camera key outside scene")
         for actor in self.actors:
