@@ -11,12 +11,18 @@ from .prop_system import PropEvent
 class ActorTrack:
     player: object
     placement: object
+    actor_id: str | None = None
+    aliases: tuple = ()
 
     def __post_init__(self):
         if not callable(getattr(self.player, "frame", None)):
             raise TypeError("player requires frame()")
         if not callable(self.placement):
             raise TypeError("placement requires callable(time)")
+        if self.actor_id is not None and (not isinstance(self.actor_id, str) or not self.actor_id):
+            raise ValueError("actor_id must be a non-empty string")
+        if not all(isinstance(alias, str) and alias for alias in self.aliases):
+            raise ValueError("actor aliases must be non-empty strings")
 
 
 class UnifiedSceneSession:
@@ -44,6 +50,7 @@ class UnifiedSceneSession:
         if self.last_time is not None and time < self.last_time:
             raise ValueError("reset before seeking")
         surfaces = []
+        attachments = {}
         try:
             for track in self.actors:
                 placement = track.placement(time)
@@ -52,13 +59,23 @@ class UnifiedSceneSession:
                 surfaces.append(actor_surface(
                     track.player, time, camera, viewport, placement, quality, safe
                 ))
+                resolver = getattr(track.player, "attachment_positions", None)
+                if callable(resolver):
+                    points = resolver()
+                    aliases = tuple(dict.fromkeys(
+                        alias for alias in (track.actor_id, *track.aliases) if alias
+                    ))
+                    for alias in aliases:
+                        for name, point in points.items():
+                            attachments[f"{alias}.{name}"] = point
             active_plan = FramePlan(prop_events=self.prop_events) if plan is None else plan
             if self.prop_events:
                 active_plan = replace(
                     active_plan,
                     prop_events=tuple(active_plan.prop_events) + self.prop_events,
                 )
-            frame = self.pipeline.render(camera, viewport, time, surfaces, active_plan, background)
+            frame = self.pipeline.render(camera, viewport, time, surfaces, active_plan,
+                                         background, attachments=attachments)
         except Exception:
             self.reset()
             raise
