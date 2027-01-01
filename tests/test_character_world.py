@@ -52,6 +52,11 @@ class CharacterWorldWorkflowTests(unittest.TestCase):
             self.assertEqual(len(actor.parts), 20)
             self.assertTrue((world / "character_roster.json").is_file())
             self.assertTrue((world / "world_manifest.json").is_file())
+            self.assertTrue((world / "asset_quality_report.json").is_file())
+            quality = json.loads((world / "asset_quality_report.json").read_text(encoding="utf-8"))
+            self.assertEqual(quality["asset_count"], quality["valid_count"])
+            self.assertGreater(quality["asset_count"], 0)
+            self.assertTrue((character_path.parent / "layers" / "head.png.asset.json").is_file())
             self.assertTrue((world / "characters" / "hero" / "visual_style_reference.txt").is_file())
             for location, relative in result["environments"].items():
                 env_path = world / relative
