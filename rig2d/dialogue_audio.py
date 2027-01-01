@@ -86,6 +86,7 @@ def synthesize_manifest_dialogue(manifest_path: str | Path, output_dir: str | Pa
     data = json.loads(path.read_text(encoding="utf-8"))
     metadata = data.setdefault("metadata", {})
     dialogue = metadata.get("dialogue", [])
+    scene_duration = float(data.get("duration", float("inf")))
     identities = metadata.get("character_identities", {})
     if not isinstance(dialogue, list) or not isinstance(identities, dict):
         raise ValueError("manifest dialogue or character identities are invalid")
@@ -123,6 +124,8 @@ def synthesize_manifest_dialogue(manifest_path: str | Path, output_dir: str | Pa
             if not text:
                 continue
             start = float(line["start"])
+            if start < 0 or start >= scene_duration:
+                raise ValueError("dialogue line starts outside the scene duration")
             line_index += 1
             stem = f"line-{line_index:04d}-{_slug(name)}"
             raw_path = out / (stem + (".mp3" if provider == "openai" else ".wav"))
@@ -136,10 +139,14 @@ def synthesize_manifest_dialogue(manifest_path: str | Path, output_dir: str | Pa
             _normalise_wav(raw_path, wav_path)
             absolute_start = shot_offset + start
             tracks.append((wav_path, absolute_start))
+            face_cues = _merge_cues(wav_path, start, fps=fps)
+            for cue in face_cues:
+                cue["end"] = min(float(cue["end"]), scene_duration)
             actor.setdefault("face_events", []).extend(
-                _merge_cues(wav_path, start, fps=fps))
+                cue for cue in face_cues if cue["end"] > cue["start"])
+            usable_duration = min(_wav_duration(wav_path), scene_duration - start)
             actor.setdefault("phonemes", []).extend(
-                align_text_to_visemes(text, start, _wav_duration(wav_path)))
+                align_text_to_visemes(text, start, usable_duration))
     # Sorted cue arrays enable logarithmic lookup during frame rendering.
     for actor in data.get("actors", []):
         if isinstance(actor.get("phonemes"), list):
