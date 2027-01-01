@@ -20,7 +20,11 @@ def _write(path, samples):
             packed=int(value*32767).to_bytes(2,"little",signed=True)
             frames.extend(packed)
             frames.extend(packed)
-        out.writeframes(frames)
+            if len(frames)>=65536:
+                out.writeframesraw(frames)
+                frames.clear()
+        if frames:
+            out.writeframesraw(frames)
     return target
 
 def generate_music(duration, output, mood="calm"):
@@ -29,19 +33,19 @@ def generate_music(duration, output, mood="calm"):
     minor=mood in {"tense","sad","fearful","dark","impact"}
     scale=(0,3,7,10) if minor else (0,4,7,11)
     root=110.0 if minor else 130.81
-    samples=[]
-    for i in range(int(duration*_RATE)):
-        t=i/_RATE
-        chord=scale[(int(t/1.5)//4)%len(scale)]
-        envelope=min(1.0,t/1.2,max(0.0,(duration-t)/1.8))
-        pulse=0.0
-        for semitone in (chord,chord+7,chord+12):
-            frequency=root*2**(semitone/12)
-            pulse+=math.sin(2*math.pi*frequency*t)*.025
-            pulse+=math.sin(2*math.pi*frequency*2*t)*.006
-        bass=math.sin(2*math.pi*(root/2)*t)*.035
-        samples.append((pulse+bass)*envelope)
-    return _write(output,samples)
+    def samples():
+        for i in range(int(duration*_RATE)):
+            t=i/_RATE
+            chord=scale[(int(t/1.5)//4)%len(scale)]
+            envelope=min(1.0,t/1.2,max(0.0,(duration-t)/1.8))
+            pulse=0.0
+            for semitone in (chord,chord+7,chord+12):
+                frequency=root*2**(semitone/12)
+                pulse+=math.sin(2*math.pi*frequency*t)*.025
+                pulse+=math.sin(2*math.pi*frequency*2*t)*.006
+            bass=math.sin(2*math.pi*(root/2)*t)*.035
+            yield (pulse+bass)*envelope
+    return _write(output,samples())
 
 def generate_effect(kind, output, duration=None, seed=7):
     lengths={"footstep":.22,"impact":.48,"jump":.34,"whoosh":.42,"land":.38,"hurt":.36,"door":.7}
@@ -50,15 +54,15 @@ def generate_effect(kind, output, duration=None, seed=7):
         raise ValueError("effect duration must be positive")
     rng=random.Random(seed)
     base={"footstep":95,"impact":58,"jump":180,"whoosh":320,"land":70,"hurt":130,"door":75}.get(kind,160)
-    samples=[]
-    for i in range(int(duration*_RATE)):
-        t=i/_RATE
-        p=t/duration
-        env=(1-p)**(2.2 if kind in {"impact","land","footstep"} else 1.2)
-        noise=(rng.random()*2-1) if kind in {"impact","whoosh","land","door"} else 0
-        tone=math.sin(2*math.pi*(base*(1-.72*p))*t)
-        samples.append((tone*.18+noise*(.13 if kind in {"impact","whoosh","land","door"} else 0))*env)
-    return _write(output,samples)
+    def samples():
+        for i in range(int(duration*_RATE)):
+            t=i/_RATE
+            p=t/duration
+            env=(1-p)**(2.2 if kind in {"impact","land","footstep"} else 1.2)
+            noise=(rng.random()*2-1) if kind in {"impact","whoosh","land","door"} else 0
+            tone=math.sin(2*math.pi*(base*(1-.72*p))*t)
+            yield (tone*.18+noise*(.13 if kind in {"impact","whoosh","land","door"} else 0))*env
+    return _write(output,samples())
 
 def scene_effect_tracks(manifest, output_dir, shot_offset=0.0):
     import json
