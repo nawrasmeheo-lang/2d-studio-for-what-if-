@@ -78,6 +78,18 @@ class ReferenceMotionTests(unittest.TestCase):
         self.assertEqual(smoother.weight(2), 0.0)
         self.assertAlmostEqual(smoother.weight(.5), 1.0)
 
+    def test_overlapping_fades_have_a_smooth_symmetric_peak(self):
+        event = MotionEvent(0, 1, "attack", fade_in=.8, fade_out=.8)
+        center = event.weight(.5)
+        left = event.weight(.49)
+        right = event.weight(.51)
+        self.assertGreater(center, left)
+        self.assertGreater(center, right)
+        self.assertAlmostEqual(left, right, places=10)
+        slope_left = (center - event.weight(.499)) / .001
+        slope_right = (event.weight(.501) - center) / .001
+        self.assertAlmostEqual(slope_left, -slope_right, delta=.02)
+
     def test_easing_presets_are_bounded_and_monotonic(self):
         from rig2d.easing import apply_easing
         for curve in ("ease_in_cubic", "ease_out_cubic", "ease_in_out_cubic", "sine"):
