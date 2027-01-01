@@ -29,8 +29,9 @@ def build_scene_session(scene, renderer, actor_players, viewport):
 
 
 def produce_scene(scene, renderer, actor_players, output, viewport=(640, 360),
-                  fps=24, plan=None, dialogue=(), music=None, quality=2, safe=True):
+                  fps=24, plan=None, dialogue=(), music=None, quality=2, safe=True,
+                  effects=(), music_volume=.16, duck_music=True):
     session, camera_at = build_scene_session(scene, renderer, actor_players, viewport)
     plan_at = (lambda t: plan(t)) if callable(plan) else (lambda t: plan or FramePlan())
     return export_session_mp4(session, output, scene.duration, fps, camera_at,
-                              viewport, plan_at, dialogue, music, quality, safe)
+                              viewport, plan_at, dialogue, music, quality, safe, effects, music_volume, duck_music)
