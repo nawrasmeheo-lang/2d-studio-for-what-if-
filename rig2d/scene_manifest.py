@@ -6,6 +6,7 @@ from .scene_schema import Actor,CameraKey,Scene
 from .motion_controller import MotionEvent
 from .face_animation import ExpressionEvent
 from .secondary_rig import ChainBinding
+from .prop_system import PropEvent
 
 def safe_path(root,value):
     root=Path(root).resolve()
