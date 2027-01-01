@@ -1,36 +1,48 @@
 # Story-to-scene adapter
 
-The deterministic story director now feeds the universal scene-manifest renderer.
-This bridge splits a UTF-8 story into sentence-sized shots, selects a configured
-environment, maps supported locomotion cues into timed MotionEvent entries, and
-writes ordinary version-1 scene manifests.
+The third production stage connects the story plan and generated world package
+to the existing Rig2D scene renderer. It retains the story's shot order,
+per-shot duration, character actions, facial cues, dialogue timing metadata,
+and locked character identity records.
 
-## Generate scene manifests
+## Direct a generated world package
 
-Place the environment JSON and character JSON/assets in the same asset directory.
-The environment JSON must declare a center anchor (or another first anchor), and
-the character path must be relative to that directory.
+```bash
+python -m rig2d.world_director output/world/world_manifest.json
+```
 
-    python plan_story.py story.txt --environment assets/forest/environment.json --character hero/character.json
+The bridge creates portable root-relative environment manifests, then writes
+one version-1 scene manifest per planned shot. The generated actor motion
+events include the full procedural action vocabulary: idle, walk, run, jump,
+attack, hurt, fall, get_up, dodge, block, sit, talk, point, celebrate, cry,
+sneak, land, wave, and look_around.
 
-The generated scene JSON files are written beside the environment manifest. To render every shot and assemble a single episode automatically:
+The same imported character asset and identity fingerprint are retained for
+every occurrence of a character. Camera keys are derived from shot type and
+mood, with a modest push-in and a focus offset based on the lead actor's
+planned screen position.
 
-    python produce_story.py story.txt --environment assets/forest/environment.json --character hero/character.json --output output/episode.mp4
+## Render a directed shot
 
-For individual shots, use the lower-level scene producer:
+```bash
+python produce_scene.py output/world/story_001.scene.json --output output/shot-001.mp4
+```
 
-    python produce_scene.py assets/forest/story_001.scene.json --output output/shot-001.mp4
+The scene renderer uses the existing layered character renderer, 15-bone rig,
+procedural motion controller, foot contact/IK, secondary spring system, face
+events, camera interpolation, and FFmpeg exporter.
 
 ## Current boundaries
 
-- This is a deterministic offline director, not a generative language model. It uses
-  keyword cues from the existing Arabic/English director.
-- Walk, run, jump and idle are connected to the procedural motion controller.
-- Detected emotions are emitted as `face_events` and played by the scene
-  renderer when the imported character package contains the matching face layers.
-- Attack, hurt and sit are retained as requested-action metadata but currently fall
-  back to idle until dedicated pose/action systems are integrated.
-- The adapter creates one scene manifest per sentence. Automatic shot concatenation,
-  dialogue generation/lip-sync, and a complete multi-character screenplay pipeline
-  remain future integration work.
-- Real character and background artwork must be supplied in the asset directory.
+- The action library provides procedural performance poses and timing, not
+  frame-by-frame hand-authored animation. Complex impacts and acrobatics still
+  need visual review and refinement.
+- Story dialogue and speech-activity timings remain metadata at this stage;
+  this bridge does not claim phoneme-level lip-sync.
+- Generated environments currently use the background layers supplied by the
+  world package. This stage does not invent extra parallax artwork.
+- The generated scene manifests are ready for rendering, but this command does
+  not automatically assemble all shots into a feature-length final MP4.
+- Visual identity locks are carried forward and validated by the existing
+  identity resolver; they do not guarantee that independently generated body
+  part images are perfectly aligned.
