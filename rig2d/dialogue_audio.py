@@ -115,6 +115,12 @@ def synthesize_manifest_dialogue(manifest_path: str | Path, output_dir: str | Pa
         voice_id = voice_profile.get("voice_id")
         if not voice_id:
             voice_id = _default_voice_id(provider, name)
+        model = voice_profile.get("model") or os.getenv(
+            "OPENAI_TTS_MODEL" if provider == "openai" else "GEMINI_TTS_MODEL"
+        ) or ("gpt-4o-mini-tts" if provider == "openai" else
+              "gemini-2.5-flash-preview-tts")
+        if not isinstance(model, str) or not model.strip():
+            raise ValueError("voice model must be a non-empty string for " + name)
         actor = next((a for a in data.get("actors", [])
                       if a.get("character_name") == name or a.get("id", "").startswith(_slug(name) + "_")), None)
         if actor is None:
@@ -136,7 +142,7 @@ def synthesize_manifest_dialogue(manifest_path: str | Path, output_dir: str | Pa
             instructions += f"Use a {style} delivery with expressive emotional nuance; do not translate the dialogue."
             cache_signature = hashlib.sha256(json.dumps({
                 "text": text, "provider": provider, "voice": voice_id,
-                "instructions": instructions,
+                "model": model, "instructions": instructions,
             }, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
             cache_marker = wav_path.with_suffix(wav_path.suffix + ".resume.json")
             cache_valid = False
@@ -150,21 +156,32 @@ def synthesize_manifest_dialogue(manifest_path: str | Path, output_dir: str | Pa
                     cache_valid = False
             if not cache_valid:
                 generate_speech(text, raw_path, provider=provider, voice=voice_id,
-                                instructions=instructions)
+                                model=model, instructions=instructions)
                 _normalise_wav(raw_path, wav_path)
                 marker_tmp = cache_marker.with_name(cache_marker.name + ".tmp")
                 marker_tmp.write_text(json.dumps({"signature": cache_signature}), encoding="utf-8")
                 marker_tmp.replace(cache_marker)
             absolute_start = shot_offset + start
             tracks.append((wav_path, absolute_start))
+            line_id = hashlib.sha256(
+                f"{name.casefold()}\\0{start:.4f}\\0{text}".encode("utf-8")
+            ).hexdigest()[:16]
             face_cues = _merge_cues(wav_path, start, fps=fps)
+            face_track = actor.setdefault("face_events", [])
+            face_track[:] = [cue for cue in face_track
+                             if cue.get("dialogue_line_id") != line_id]
             for cue in face_cues:
                 cue["end"] = min(float(cue["end"]), scene_duration)
-            actor.setdefault("face_events", []).extend(
-                cue for cue in face_cues if cue["end"] > cue["start"])
+                cue["dialogue_line_id"] = line_id
+            face_track.extend(cue for cue in face_cues if cue["end"] > cue["start"])
             usable_duration = min(_wav_duration(wav_path), scene_duration - start)
-            actor.setdefault("phonemes", []).extend(
-                align_audio_to_visemes(text, start, usable_duration, wav_path))
+            phoneme_track = actor.setdefault("phonemes", [])
+            phoneme_track[:] = [cue for cue in phoneme_track
+                                if cue.get("dialogue_line_id") != line_id]
+            phoneme_track.extend(
+                {**cue, "dialogue_line_id": line_id}
+                for cue in align_audio_to_visemes(text, start, usable_duration, wav_path)
+            )
     # Sorted cue arrays enable logarithmic lookup during frame rendering.
     for actor in data.get("actors", []):
         if isinstance(actor.get("phonemes"), list):
