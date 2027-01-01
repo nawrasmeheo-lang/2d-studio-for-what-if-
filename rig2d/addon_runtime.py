@@ -3,11 +3,13 @@ from types import MappingProxyType
 from threading import RLock
 from .addons import AddonManager, AddonError, Context
 from .addon_services import ServiceRegistry
+from .addon_contributions import Contribution
 
 class Publisher:
     def __init__(self, registry, manifest):
         self._registry = registry
         self._manifest = manifest
+        self._contributions = None
         self._open = True
 
     def publish(self, capability, handler, version=1):
@@ -17,6 +19,17 @@ class Publisher:
             raise AddonError(f"undeclared capability: {capability}")
         self._registry.publish(self._manifest.id, capability, version, handler)
 
+    def contribute(self, contribution):
+        if not self._open:
+            raise AddonError("publisher closed")
+        if not isinstance(contribution, Contribution):
+            raise AddonError("expected Contribution")
+        if contribution.kind not in self._manifest.provides:
+            raise AddonError(f"undeclared contribution: {contribution.kind}")
+        if self._contributions is None:
+            raise AddonError("contribution registry unavailable")
+        self._contributions.register(self._manifest.id, contribution)
+
     def close(self):
         self._open = False
 
@@ -25,6 +38,8 @@ class Runtime(AddonManager):
     def __init__(self, services=None):
         super().__init__(services)
         self.registry = ServiceRegistry()
+        from .addon_contributions import ContributionRegistry
+        self.contributions = ContributionRegistry()
         self._publishers = {}
         self._lifecycle_lock = RLock()
 
@@ -36,6 +51,7 @@ class Runtime(AddonManager):
             super()._stop(name)
         finally:
             self.registry.revoke(name)
+            self.contributions.revoke_owner(name)
 
     def enable(self, name):
         with self._lifecycle_lock:
@@ -61,16 +77,19 @@ class Runtime(AddonManager):
                 if entry.state == "failed":
                     raise AddonError(f"addon failed: {current}")
                 publisher = Publisher(self.registry, entry.manifest)
+                publisher._contributions = self.contributions
                 self._publishers[current] = publisher
                 entry.instance = entry.factory()
                 entry.instance.start(Context(MappingProxyType({
                     **self.context.services,
                     "publish": publisher.publish,
+                    "contribute": publisher.contribute,
                     "call": self.registry.call,
                 })))
                 published = {cap for provider, cap, version in self.registry.snapshot() if provider == current}
-                if published != set(entry.manifest.provides):
-                    raise AddonError(f"service contract mismatch: {current}")
+                contributed = {item.kind for item in self.contributions.snapshot() if item.owner == current}
+                if published | contributed != set(entry.manifest.provides):
+                    raise AddonError(f"service/contribution contract mismatch: {current}")
                 publisher.close()
                 entry.state = "active"
                 entry.error = None
