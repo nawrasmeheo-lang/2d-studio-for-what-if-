@@ -1,3 +1,4 @@
+import hashlib
 import json
 import tempfile
 import unittest
@@ -56,7 +57,7 @@ class AIAssetPipelineTests(unittest.TestCase):
             self.assertEqual(generate.call_count, 2)
             metadata = json.loads(Path(str(path) + ".asset.json").read_text(encoding="utf-8"))
             self.assertEqual(metadata["provider"], "gemini")
-            self.assertEqual(metadata["prompt_sha256"], third["sha256"] if False else metadata["prompt_sha256"])
+            self.assertEqual(metadata["prompt_sha256"], hashlib.sha256(b"forest at night").hexdigest())
 
     def test_retries_provider_failures_and_promotes_only_valid_output(self):
         with tempfile.TemporaryDirectory() as folder:
