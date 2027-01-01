@@ -181,6 +181,21 @@ class MotionController:
             rotate(side+"_lower_leg", jump*.65)
 
         attack = channels.get("attack", 0.)
+        # Give attacks a readable three-part performance: anticipation, strike,
+        # and follow-through. The event envelope still controls overall strength.
+        attack_windup = attack_strike = attack_follow = 0.
+        for event in events:
+            if event.name != "attack":
+                continue
+            u = max(0., min(1., (t - event.start) / (event.end - event.start)))
+            weight = event.weight(t)
+            windup = 1. - apply_easing(min(1., u / .32), "smootherstep")
+            strike = apply_easing(min(1., u / .32), "smootherstep") * (
+                1. - apply_easing(max(0., (u - .32) / .38), "smootherstep"))
+            follow = apply_easing(max(0., (u - .58) / .42), "smootherstep")
+            attack_windup = max(attack_windup, weight * windup)
+            attack_strike = max(attack_strike, weight * strike)
+            attack_follow = max(attack_follow, weight * follow)
         hurt = channels.get("hurt", 0.)
         fall = channels.get("fall", 0.)
         get_up = channels.get("get_up", 0.)
@@ -199,15 +214,19 @@ class MotionController:
         # Strong readable silhouette beats based on the reference action sheet.
         # Anticipation, recoil and follow-through keep the full silhouette readable.
         rotate("torso", run*.12 + jump*.08 - sneak*.18 + sit*.55
-               + dodge*.28 - fall*.5 + get_up*-.42 + land*-.12)
+               + dodge*.28 - fall*.5 + get_up*-.42 + land*-.12
+               + attack_windup*.12 - attack_strike*.08 + attack_follow*.06)
         rotate("head", look*(.28 + .06*sin(t*3.7)) + hurt*-.22 + cry*.18
                + jump*-.08 + land*.1)
         rotate("left_upper_arm", block*-.95 + celebrate*-.75 + cry*.65
                + jump*-.72 + land*.32 + get_up*.95 + fall*.4)
-        rotate("right_upper_arm", attack*-1.45 + block*.95 + point*-1.05
+        rotate("right_upper_arm", attack*-1.45 + attack_windup*.32
+               + attack_follow*-.16 + block*.95 + point*-1.05
                + wave*(.9 + .25*sin(t*10)) + celebrate*.85
                + jump*.72 + land*-.32 + get_up*-.95 + fall*-.4)
-        rotate("right_lower_arm", attack*-.7 + block*-.45 + point*.25 + wave*.45
+        rotate("right_lower_arm", attack*-.7 - attack_windup*.22
+               + attack_strike*-.12 + attack_follow*.18
+               + block*-.45 + point*.25 + wave*.45
                + jump*-.35 + land*.2 + get_up*-.65 + hurt*.5)
         rotate("left_lower_arm", block*.65 + celebrate*-.35 + cry*.35
                + jump*.35 + land*-.2 + get_up*.65 + hurt*-.5)
