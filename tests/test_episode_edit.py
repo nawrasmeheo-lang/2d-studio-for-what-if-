@@ -37,6 +37,16 @@ class EpisodeEditTests(unittest.TestCase):
             self.assertEqual(plan["timeline"][1]["transition_in"]["type"], "cut")
             self.assertEqual(plan["dialogue_cues"][1]["start"], 3.5)
 
+    def test_crossfade_overlap_reduces_episode_duration_and_offsets_next_shot(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            a = self._manifest(root, "one", "room")
+            b = self._manifest(root, "two", "room", "calm")
+            plan = build_episode_edit([a, b], transition_seconds=0.2)
+            self.assertAlmostEqual(plan["duration"], 5.8)
+            self.assertAlmostEqual(plan["timeline"][1]["episode_in"], 2.8)
+            self.assertEqual(plan["timeline"][1]["transition_in"]["type"], "crossfade")
+
     def test_preflight_reports_missing_actor_asset(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
