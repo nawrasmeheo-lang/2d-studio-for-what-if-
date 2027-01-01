@@ -58,3 +58,18 @@ The world-to-scene adapter also carries generated prop assets and visual state a
 ## Generated sidecars
 
 The story adapter writes a continuity report, edit plan and quality report next to its scene manifests. The edit plan is applied by the FFmpeg episode assembler. Crossfade and dip-to-black overlaps reduce the final runtime and the dialogue, effects, music and subtitle timelines are offset against the same edit map.
+
+
+## Full cinematic orchestration and shot review
+
+`produce_story.py` now performs a technical review for every rendered shot before episode assembly.
+Each shot receives:
+- `<output>.shot-reviews/<shot>.preview.jpg`: a midpoint preview frame (when FFmpeg is available).
+- `<output>.shot-reviews/<shot>.review.json`: duration, dimensions, status, and review issues.
+
+The review states are:
+- `pass`: readable video, valid video stream, expected viewport and duration, and preview generated.
+- `review`: the video is readable but duration/viewport differs or a preview could not be generated.
+- `fail`: missing/empty or structurally invalid rendered output.
+
+Only `pass` shots proceed to episode assembly. A `review` or `fail` result raises a shot-review gate error before editing, audio muxing, or subtitle embedding. Fix the affected render/tooling issue and rerun; the existing shot cache avoids re-rendering unchanged valid shots. This is technical QA, not semantic visual evaluation of acting, composition, or story continuity.
