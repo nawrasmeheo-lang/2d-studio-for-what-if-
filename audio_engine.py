@@ -36,6 +36,8 @@ def speech_cues(path,fps=24,threshold=.08):
 def mix_audio(output,duration,dialogue=(),music=None,effects=(),music_volume=.16,duck_music=True):
     """Mix dialogue, timed effects and optional looping music into one PCM WAV.
 
+    The output is bounded to the requested scene duration.
+
     dialogue items are (WAV path, start seconds). Effects accept
     (path, start) or (path, start, volume). Music is automatically ducked
     under dialogue when duck_music is enabled.
