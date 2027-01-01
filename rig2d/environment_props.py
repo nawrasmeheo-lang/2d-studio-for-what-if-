@@ -104,7 +104,9 @@ def generate_environment_props(environment_manifest_path: str | Path, scene_desc
         try:
             saved = json.loads(props_manifest_path.read_text(encoding="utf-8"))
             cached = saved.get("props", [])
-            if saved.get("context_sha256") == context_hash and saved.get("provider") == provider and cached:
+            current_assets = {layer.get("asset") for layer in data["layers"] if isinstance(layer, dict)}
+            if (saved.get("context_sha256") == context_hash and saved.get("provider") == provider
+                    and cached and all(item.get("asset") in current_assets for item in cached)):
                 if all(_valid_rgba(root / item["asset"]) for item in cached):
                     return {"environment": str(manifest_path), "props": cached, "reused": True}
         except (OSError, ValueError, TypeError, KeyError):
