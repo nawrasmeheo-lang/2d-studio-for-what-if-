@@ -78,7 +78,9 @@ def mix_audio(output,duration,dialogue=(),music=None,effects=(),music_volume=.16
         music_index=next_input+len(normal_effects)
         filters.append(f"[{music_index}:a]aresample=44100,aformat=channel_layouts=stereo,volume={music_volume}[music]")
         if dialogue_labels and duck_music:
-            filters.append("[music][dialogue]sidechaincompress=threshold=0.025:ratio=8:attack=20:release=350[ducked]")
+            filters.append("[dialogue]asplit=2[dialogue_sc][dialogue_mix]")
+            filters.append("[music][dialogue_sc]sidechaincompress=threshold=0.025:ratio=8:attack=20:release=350[ducked]")
+            labels[labels.index("[dialogue]")]="[dialogue_mix]"
             labels.append("[ducked]")
         else:
             labels.append("[music]")
