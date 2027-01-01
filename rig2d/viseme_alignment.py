@@ -183,11 +183,26 @@ def align_audio_to_visemes(text: str, start: float, duration: float,
             if channels < 1 or width not in (1, 2, 3, 4) or rate <= 0:
                 return align_text_to_visemes(text, start, duration)
             raw = wav.readframes(count)
-        import audioop
+        import struct
         frame_samples = max(1, round(rate * frame_ms / 1000))
-        stride = frame_samples * channels * width
-        energies = [audioop.rms(raw[i:i + stride], width)
-                    for i in range(0, len(raw) - channels * width + 1, stride)]
+        bytes_per_sample = width * channels
+        stride = frame_samples * bytes_per_sample
+        energies = []
+        for offset in range(0, len(raw) - bytes_per_sample + 1, stride):
+            chunk = raw[offset:offset + stride]
+            sample_count = len(chunk) // width
+            if not sample_count:
+                continue
+            if width == 1:
+                values = [byte - 128 for byte in chunk]
+            else:
+                fmt = {2: "<h", 3: None, 4: "<i"}[width]
+                if width == 3:
+                    values = [int.from_bytes(chunk[i:i + 3], "little", signed=True)
+                              for i in range(0, len(chunk) - 2, 3)]
+                else:
+                    values = [item[0] for item in struct.iter_unpack(fmt, chunk[:sample_count * width])]
+            energies.append(math.sqrt(sum(value * value for value in values) / len(values)))
         peak = max(energies, default=0)
         if peak <= 0:
             return align_text_to_visemes(text, start, duration)
@@ -236,17 +251,26 @@ def align_audio_to_visemes(text: str, start: float, duration: float,
                 remaining -= width_s
             return regions[-1][1]
         events, cursor = [], 0.0
+        region_offsets = []
+        offset = 0.0
+        for left, right in regions:
+            region_offsets.append((offset, offset + right - left, left))
+            offset += right - left
         for shape, weight in zip(shapes, weights):
             span = voiced_total * weight / sum(weights)
-            left, right = expand(cursor), expand(cursor + span)
-            if right > left:
-                events.append({"start": round(start + left, 4),
-                               "end": round(start + right, 4), "shape": shape})
-            cursor += span
+            begin, finish = cursor, cursor + span
+            for region_begin, region_end, audio_begin in region_offsets:
+                overlap_begin = max(begin, region_begin)
+                overlap_end = min(finish, region_end)
+                if overlap_end > overlap_begin:
+                    events.append({
+                        "start": round(start + audio_begin + overlap_begin - region_begin, 4),
+                        "end": round(start + audio_begin + overlap_end - region_begin, 4),
+                        "shape": shape,
+                    })
+            cursor = finish
         if not events:
             return align_text_to_visemes(text, start, duration)
-        events[0]["start"] = round(start + regions[0][0], 4)
-        events[-1]["end"] = round(start + regions[-1][1], 4)
         return events
     except (OSError, EOFError, wave.Error, ValueError, ImportError):
         return align_text_to_visemes(text, start, duration)
