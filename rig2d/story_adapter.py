@@ -21,6 +21,11 @@ _ACTION_MOTION = {
     "walk": "walk",
     "jump": "jump",
     "idle": "idle",
+    "attack": "attack", "hurt": "hurt", "sit": "sit",
+    "fall": "fall", "get_up": "get_up", "dodge": "dodge",
+    "block": "block", "talk": "talk", "point": "point",
+    "celebrate": "celebrate", "cry": "cry", "sneak": "sneak",
+    "land": "land", "wave": "wave", "look_around": "look_around",
 }
 
 
@@ -51,6 +56,7 @@ def plan_story(
     ai_provider: str | None = None,
     target_shots: int | None = None,
     character_assets: dict[str, str] | None = None,
+    planned_scenes: list[dict] | None = None,
 ) -> list[Path]:
     """Create one validated scene manifest per sentence in a story.
 
@@ -67,8 +73,20 @@ def plan_story(
 
     if target_shots is not None and not ai_provider:
         raise ValueError("AI provider is required to generate a target number of long-form story shots")
-    directed = (direct_story_with_ai(story, seconds_per_scene, provider=ai_provider, target_shots=target_shots)
-                if ai_provider else direct_story(story, seconds_per_scene))
+    if planned_scenes is not None:
+        if not isinstance(planned_scenes, list) or not planned_scenes:
+            raise ValueError("planned_scenes must be a non-empty list")
+        directed = [{
+            "background": item["location"],
+            "duration": float(item["duration_seconds"]),
+            "mood": item.get("mood", "calm"),
+            "actors": item["characters"],
+            "shot_type": item.get("shot_type", "wide"),
+            "camera_direction": item.get("camera_direction", ""),
+        } for item in planned_scenes]
+    else:
+        directed = (direct_story_with_ai(story, seconds_per_scene, provider=ai_provider, target_shots=target_shots)
+                    if ai_provider else direct_story(story, seconds_per_scene))
     outputs: list[Path] = []
     for index, shot in enumerate(directed, start=1):
         place = shot["background"]
@@ -87,11 +105,18 @@ def plan_story(
         anchor = "center" if "center" in env.anchors else next(iter(env.anchors), None)
         if anchor is None:
             raise ValueError(f"environment '{env_path}' has no anchors")
+        shot_duration = float(shot.get("duration", seconds_per_scene))
+        if shot_duration <= 0:
+            raise ValueError("shot duration must be positive")
         center = [env.size[0] / 2, env.size[1] / 2]
+        shot_type = shot.get("shot_type", "wide")
+        zoom_start = {"wide": 0.92, "medium": 1.0, "close-up": 1.22, "action": 1.08}.get(shot_type, 1.0)
+        mood_push = 0.10 if shot["mood"] in ("tense", "impact") else 0.035
+        focus_actor = shot["actors"][0]
+        focus_x = (float(focus_actor.get("start", (0.5, 0.8))[0]) - 0.5) * env.size[0] * 0.35
         camera = [
-            {"time": 0.0, "center": center, "zoom": 1.0},
-            {"time": seconds_per_scene, "center": center,
-             "zoom": 1.0 + (0.12 if shot["mood"] in ("tense", "impact") else 0.06)},
+            {"time": 0.0, "center": [center[0] + focus_x, center[1]], "zoom": zoom_start},
+            {"time": shot_duration, "center": [center[0] + focus_x, center[1]], "zoom": zoom_start + mood_push},
         ]
         actors_manifest = []
         dialogue = []
@@ -116,12 +141,12 @@ def plan_story(
                 (env.anchors[key][1] - desired[1]) ** 2
             ))
             travel = (end_x - start_x) * env.size[0] if motion_name in ("walk", "run") else 0.0
-            action_start = round(seconds_per_scene * 0.12, 4)
-            action_end = round(seconds_per_scene * 0.88, 4)
+            action_start = round(shot_duration * 0.08, 4)
+            action_end = round(shot_duration * 0.92, 4)
             motion = [{
                 "start": action_start, "end": action_end,
                 "name": motion_name,
-                "strength": 0.9 if motion_name in ("run", "jump") else 0.75,
+                "strength": 0.92 if motion_name in ("run", "jump", "attack", "fall", "dodge") else 0.78,
                 "travel": round(travel, 4),
             }]
             expression = actor.get("expression", "neutral")
@@ -143,7 +168,7 @@ def plan_story(
         manifest = {
             "version": 1,
             "environment": os_rel(env_path, destination_root),
-            "duration": float(seconds_per_scene),
+            "duration": shot_duration,
             "actors": actors_manifest,
             "camera": camera,
             "metadata": {
@@ -151,7 +176,8 @@ def plan_story(
                 "mood": shot["mood"], "dialogue": dialogue,
                 "characters": [actor["name"] for actor in shot["actors"]],
                 "character_identities": identities,
-                "note": "Actions outside the procedural locomotion set are retained as intent metadata and currently render as idle.",
+                "shot_type": shot_type, "camera_direction": shot.get("camera_direction", ""),
+                "note": "Character identity locks are preserved; actions are sampled by the procedural Rig2D motion controller.",
             },
         }
         target = destination_root / f"{_slug(story[:32])}_{index:03d}.scene.json"
