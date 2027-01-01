@@ -1204,7 +1204,7 @@ class Editor(QMainWindow):
             story_path = Path(output).with_suffix(".story.txt")
             story_path.parent.mkdir(parents=True, exist_ok=True)
             story_path.write_text(story, encoding="utf-8")
-            result = produce_story(story_path, env, character, output, ai_provider=provider, narration=narration, target_duration_seconds=target_duration, character_assets=character_assets, tts_provider=tts_provider)
+            result = produce_story(story_path, env, character, output, ai_provider=provider, narration=narration, target_duration_seconds=target_duration, character_assets=character_assets, tts_provider=tts_provider, render_engine=self.render_engine_manager)
             return json.dumps(result, ensure_ascii=False, indent=2)
         self.run_ai(work)
 
