@@ -1,5 +1,5 @@
 """Deterministic, time-sampled prop interactions for scene playback."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import isfinite
 
 from .environment import EnvironmentProp
@@ -196,3 +196,23 @@ def sample_prop_poses(props, events, time):
         result.append(PropPose(prop.id, asset, position, rotation, scale,
                                prop.opacity, visible, state, attachment))
     return tuple(result)
+
+
+
+def resolve_prop_attachments(poses, attachment_points):
+    """Move attached props to their actor's resolved world-space hand/socket point."""
+    if not isinstance(attachment_points, dict):
+        raise TypeError("attachment_points must be a mapping")
+    resolved = []
+    for pose in poses:
+        if pose.attachment is None:
+            resolved.append(pose)
+            continue
+        point = attachment_points.get(pose.attachment)
+        if point is None:
+            resolved.append(pose)
+            continue
+        if not isinstance(point, (tuple, list)) or len(point) != 2:
+            raise ValueError("resolved attachment must be a 2D point")
+        resolved.append(replace(pose, position=tuple(_number(v, "attachment position") for v in point)))
+    return tuple(resolved)
