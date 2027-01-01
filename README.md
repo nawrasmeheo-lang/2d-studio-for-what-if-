@@ -105,8 +105,11 @@ The procedural controller now supports idle, walk, run, jump, attack, hurt,
 fall, get-up, dodge, block, sit, talk, point, celebrate, cry, sneak, land,
 wave, and look-around events. It uses the existing 15-bone rig, timed event
 weights, smooth action envelopes, foot-contact handling, and secondary spring
-motion. Camera framing uses the shot type and story mood to choose an opening
-scale and a gradual push-in.
+motion. Story-directed actor start positions are preserved as explicit world
+coordinates instead of being snapped to the nearest environment anchor. Camera
+keyframes pan from the opening group position toward its planned end position,
+while applying shot-type and mood-based zoom. The renderer consumes these
+positions directly when laying out each character.
 
 This stage creates scene manifests; it does not by itself render a final
 feature-length MP4. Review the generated character layers and motion in actual
