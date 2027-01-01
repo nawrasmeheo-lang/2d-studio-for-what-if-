@@ -1,0 +1,55 @@
+# Cinematic 2D Production Upgrade
+
+This upgrade adds a deterministic acting and episode-direction layer on top of the existing Rig2D animation and scene pipeline. It is designed for story-driven animated episodes, not gameplay.
+
+## Batch 1 — Character performance
+
+- `rig2d.actor_ik` solves validated two-bone chains against world-space targets, supports animated target tracks, priority ordering, blending, and safe projection of unreachable targets.
+- `bone_attachment` resolves held-object attachment points from the solved bone transform.
+- `rig2d.acting_performance.sample_performance` composes existing MotionController tracks, expression events, phoneme/viseme cues, IK and named attachment points into one deterministic sample.
+- `rig2d.secondary_profiles` supplies reusable spring-chain presets for hair, cloth, accessories, tails and scarves.
+
+Example:
+
+```python
+from rig2d.actor_ik import IKTargetEvent
+from rig2d.acting_performance import sample_performance
+
+performance = sample_performance(
+    rig, motion_controller, time_seconds,
+    motion_events=actor.motion,
+    face_events=actor.face_events,
+    phonemes=actor.phonemes,
+    ik_events=(IKTargetEvent(
+        0.4, 1.2, "right_upper_arm", "right_lower_arm", "right_hand",
+        (420, 260), bend=1,
+    ),),
+    attachment_points={"held_sword": ("right_hand", (8, 0))},
+)
+```
+
+The attachment helper returns a world point that a prop renderer can use to place the held prop. The existing environment prop event's semantic attachment string remains compatible; full automatic actor-to-prop renderer wiring depends on the actor player's rig being supplied to the scene render adapter.
+
+## Batch 2 — Cinematic direction and episode finishing
+
+- `rig2d.cinematic_director.plan_camera_keys` derives three camera keys from actor staging, shot framing, mood and camera direction. Close shots favor the actor with dialogue; group shots retain the group.
+- `rig2d.continuity.validate_story_continuity` checks that named characters retain the same asset and reports large normalized staging jumps; it also records final prop states.
+- `rig2d.episode_edit.preflight_episode` checks scene/environment/actor/prop asset paths and event/camera timing before rendering.
+- `rig2d.episode_edit.build_episode_edit` creates an episode timeline, transition suggestions, pacing labels and dialogue cues.
+
+The story adapter now automatically writes these sidecars beside generated scene manifests:
+
+- `continuity_report.json`
+- `episode_edit_plan.json`
+- `production_quality_report.json`
+
+The world-to-scene adapter also carries generated prop assets and visual state assets into portable environment manifests.
+
+## Compatibility and limits
+
+- Existing version-1 scene manifests remain readable.
+- All sampling is deterministic and supports random-access time evaluation.
+- Camera and edit plans are machine-readable and feed the existing camera/FFmpeg pipeline; suggested crossfades and dip-to-black transitions are planning metadata, not yet a frame-blended FFmpeg transition renderer.
+- IK and attachment solving are provided as deterministic performance APIs. A custom actor player must call the composer and pass its resolved attachment points to its prop renderer.
+- Identity checks verify asset-path continuity; they do not guarantee that an image model generated visually identical artwork.
+- Automated preflight checks structure and file references, not subjective visual quality. Live provider generation and frame-by-frame visual review are still required for visual QA.
