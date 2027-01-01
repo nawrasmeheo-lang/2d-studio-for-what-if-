@@ -325,7 +325,7 @@ SCENE:
     blueprints = _validate_blueprints(
         result.get("blueprints", []) if isinstance(result, dict) else [], generated
     ) if include_blueprints else []
-    if mode == "building" and include_blueprints and not blueprints:
+    if mode in {"building", "complete"} and include_blueprints and not blueprints:
         raise ValueError("building mode requires at least one valid blueprint")
 
     previous_ids, previous_assets = set(), set()
