@@ -107,6 +107,8 @@ class CharacterWorldWorkflowTests(unittest.TestCase):
             result = _generate_environment("forest", [], root, "openai", True)
             data = json.loads(result.read_text(encoding="utf-8"))
             self.assertEqual(data["props"], original["props"])
+            with Image.open(folder_path / "background.png") as background:
+                self.assertEqual(background.size, (640, 360))
             self.assertIn({"asset": "mist.png", "depth": 0.2}, data["layers"])
 
 
