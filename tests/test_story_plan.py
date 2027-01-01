@@ -17,6 +17,9 @@ class StoryOnlyPlanTests(unittest.TestCase):
         self.assertEqual(plan["summary"]["character_count"], 1)
         self.assertEqual(set(plan["locations"]), {"forest", "city"})
         self.assertIn("visual_prompt", plan["scenes"][0])
+        self.assertEqual(plan["summary"]["chapter_count"], 1)
+        self.assertIn(plan["scenes"][0]["shot_type"], {"wide", "close-up", "action"})
+        self.assertEqual(plan["scenes"][0]["chapter_id"], plan["chapters"][0]["id"])
 
     @patch("rig2d.story_plan.direct_story_with_ai")
     def test_ai_plan_requests_one_shot_per_story_beat(self, director):
