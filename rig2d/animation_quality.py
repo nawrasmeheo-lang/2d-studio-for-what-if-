@@ -2,6 +2,7 @@
 from collections.abc import Mapping
 from math import hypot, isfinite
 
+from .core import Transform
 from .secondary import FootLock
 
 
@@ -47,10 +48,14 @@ def analyze_pose_sequence(rig, frames, fps=24, max_foot_slide=10.0,
         if any(not isinstance(value, FootLock) for value in contacts.values()):
             raise ValueError("contacts must contain FootLock values")
 
-        world = rig.world(pose)
         for name, transform in pose.items():
             if name not in rig.bones:
                 raise ValueError("pose contains unknown bone: " + str(name))
+            if not isinstance(transform, Transform):
+                raise ValueError("pose values must be Transform instances")
+            if not all(isfinite(value) for value in
+                       (transform.x, transform.y, transform.rotation, transform.sx, transform.sy)):
+                raise ValueError("pose transforms must contain finite values")
             rest = rig.bones[name].rest
             scale_error = max(
                 abs(transform.sx - rest.sx) / max(abs(rest.sx), 1e-9),
@@ -58,6 +63,7 @@ def analyze_pose_sequence(rig, frames, fps=24, max_foot_slide=10.0,
             )
             max_scale_error = max(max_scale_error, scale_error)
 
+        world = rig.world(pose)
         if previous_time is not None:
             dt = time - previous_time
             for name, contact in contacts.items():
