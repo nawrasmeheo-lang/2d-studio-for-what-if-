@@ -55,7 +55,7 @@ def build_visual_style_reference(style: str | None = None) -> str:
     """Return the supplied character art direction, never force one universal species/style."""
     if isinstance(style, str) and style.strip():
         return (
-            "CHARACTER-SPECIFIC ART DIRECTION (highest priority):\\n"
+            "CHARACTER-SPECIFIC ART DIRECTION (highest priority):\n"
             + style.strip()
             + "\\nPreserve the reference character's own design language, anatomy, silhouette, "
               "face, costume and proportions. Do not convert it into a stickman or another "
