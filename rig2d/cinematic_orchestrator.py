@@ -1,6 +1,7 @@
 """Per-shot technical review, preview generation, and assembly approval gate."""
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import shutil
@@ -46,13 +47,23 @@ def inspect_shot(video_path, expected_duration, viewport, report_dir) -> dict:
     stem = video.stem
     report_path = report_root / (stem + ".review.json")
     preview_path = report_root / (stem + ".preview.jpg")
+    shot_sha256 = None
+    if video.is_file():
+        digest = hashlib.sha256()
+        with video.open("rb") as handle:
+            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                digest.update(chunk)
+        shot_sha256 = digest.hexdigest()
     previous_approval = False
     if report_path.is_file():
         try:
-            previous_approval = json.loads(report_path.read_text(encoding="utf-8")).get("approved") is True
+            previous = json.loads(report_path.read_text(encoding="utf-8"))
+            previous_approval = (previous.get("approved") is True
+                                 and previous.get("shot_sha256") == shot_sha256)
         except (OSError, ValueError, TypeError):
             previous_approval = False
     report = {
+        "shot_sha256": shot_sha256,
         "approved": previous_approval,
         "shot": str(video),
         "preview": str(preview_path),
