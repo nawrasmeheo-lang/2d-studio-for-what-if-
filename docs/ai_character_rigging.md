@@ -140,3 +140,14 @@ by the importer quality report and rendered pose review.
 ## Canonical visual appearance
 
 The same reference also includes a canonical visual art-direction guide based on the supplied stickman hero: matte-black round head, expressive white eyes, white/light-grey hoodie, loose black cargo trousers, chunky white sneakers, clean premium 2D action-animation outlines and restrained cool-blue shading. Character-specific briefs may override outfit and palette while keeping the shared stickman visual language. The AI panel exports this as `visual_style_reference.txt`, and each generated character package receives the same file.
+
+
+## Import a flattened visual rig sheet
+
+The desktop AI panel provides **AI: Import character rig sheet image**. It accepts
+PNG, JPEG and WEBP references. The vision adapter extracts character-specific
+visual traits without imposing the default stickman art style. The existing
+layer generator then rebuilds separated RGBA parts and the native Rig2D character
+asset. The source sheet and analysis JSON are retained. A flattened composite
+sheet cannot reliably yield exact independent layer pixels or joint coordinates,
+so the importer regenerates parts and uses template pivots pending calibration.
