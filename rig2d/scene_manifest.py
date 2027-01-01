@@ -8,6 +8,7 @@ from .motion_controller import MotionEvent
 from .face_animation import ExpressionEvent
 from .secondary_rig import ChainBinding
 from .prop_system import PropEvent
+from .actor_ik import IKTargetEvent
 
 
 def safe_path(root, value):
@@ -38,11 +39,18 @@ def load_scene(path):
             direction=tuple(binding.get("direction", (0., 1.))),
             frequency=binding.get("frequency", 10.), damping=binding.get("damping", .85),
         ) for binding in item.get("chain_bindings", []))
+        ik_events = tuple(IKTargetEvent(**event) for event in item.get("ik_events", []))
+        attachment_points = {}
+        for name, spec in item.get("attachment_points", {}).items():
+            if not isinstance(spec, dict):
+                raise ValueError("actor attachment point must be an object")
+            attachment_points[name] = (spec["bone"], tuple(spec.get("offset", (0., 0.))))
         actors.append(Actor(
             item["id"], str(target.relative_to(env_path.parent)), item["anchor"],
             item.get("scale", 1.), item.get("z", 1.), motion, face_events, chain_bindings,
             tuple(item["position"]) if item.get("position") is not None else None,
-            tuple(item.get("phonemes", [])),
+            tuple(item.get("phonemes", [])), ik_events, attachment_points,
+            item.get("character_name"),
         ))
     keys = tuple(CameraKey(k["time"], tuple(k["center"]), k.get("zoom", 1.))
                  for k in data.get("camera", []))
