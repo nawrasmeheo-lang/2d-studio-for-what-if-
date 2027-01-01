@@ -51,6 +51,25 @@ class VisemeAlignmentTests(unittest.TestCase):
             self.assertAlmostEqual(events[-1]["end"], 3.8, places=2)
             self.assertTrue(all(e["end"] <= 3.4 or e["start"] >= 3.6 for e in events))
 
+    def test_audio_alignment_ignores_steady_noise_and_clips_to_duration(self):
+        import tempfile
+        import wave
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "noisy.wav"
+            samples = [300] * 200 + [6000] * 200 + [300] * 200
+            with wave.open(str(path), "wb") as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(1000)
+                wav.writeframes(b"".join(
+                    int(v).to_bytes(2, "little", signed=True) for v in samples
+                ))
+            events = align_audio_to_visemes("aa", 2.0, 0.5, path)
+            self.assertEqual(events[0]["start"], 2.2)
+            self.assertAlmostEqual(events[-1]["end"], 2.4, places=2)
+            self.assertTrue(all(event["end"] <= 2.4 for event in events))
+
     def test_audio_aware_alignment_falls_back_for_silence(self):
         import tempfile
         import wave
