@@ -106,6 +106,7 @@ class Runtime(AddonManager):
                     pass
                 finally:
                     self.registry.revoke(current)
+                    self.contributions.revoke_owner(current)
                     entry.instance = None
                     entry.state = "failed"
                     entry.error = str(exc)
