@@ -1,7 +1,7 @@
 import unittest
 
 from rig2d.addon_contributions import Contribution, ContributionRegistry
-from rig2d.addon_host import RenderEngineManager
+from rig2d.render_manager import RenderEngineManager
 from rig2d.addons import AddonError
 
 
