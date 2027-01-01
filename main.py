@@ -658,6 +658,7 @@ class Editor(QMainWindow):
         form.addRow("Character roster (name to asset / voice identity, optional)",rosterrow)
         storybtn=QPushButton("AI: Plan story into scenes"); storybtn.clicked.connect(self.ai_plan_story); form.addRow(storybtn)
         worldbtn=QPushButton("AI: Generate characters + environments"); worldbtn.clicked.connect(self.ai_generate_character_world); form.addRow(worldbtn)
+        directbtn=QPushButton("AI: Direct + animate from world package"); directbtn.clicked.connect(self.ai_direct_world); form.addRow(directbtn)
         self.image_prompt=QLineEdit(); self.image_prompt.setPlaceholderText("Describe an original 2D background or concept image")
         form.addRow("Image prompt",self.image_prompt)
         imagebtn=QPushButton("Generate image asset"); imagebtn.clicked.connect(self.ai_image); form.addRow(imagebtn)
