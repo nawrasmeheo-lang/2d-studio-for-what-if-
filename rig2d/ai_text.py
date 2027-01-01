@@ -104,13 +104,13 @@ def generate_text(
 
 def generate_json(prompt: str, **kwargs) -> dict:
     """Generate and decode a JSON object; rejects non-object responses."""
-        raw = "\n".join(
+    raw = generate_text(prompt, **kwargs).strip()
     if raw.startswith("```"):
-        raw = "\n".join(
+        raw = raw.split("\n", 1)[-1]
         if raw.endswith("```"):
-        raw = "\n".join(
+            raw = raw[:-3].strip()
         if raw.lower().startswith("json"):
-        raw = "\n".join(
+            raw = raw[4:].strip()
     try:
         value = json.loads(raw)
     except json.JSONDecodeError as exc:
@@ -118,6 +118,7 @@ def generate_json(prompt: str, **kwargs) -> dict:
     if not isinstance(value, dict):
         raise AIProviderError("AI response must be a JSON object")
     return value
+
 
 def analyze_image_json(image_path: str, prompt: str, *, provider: str | None = None,
                        model: str | None = None, timeout: float = 90.0) -> dict:
@@ -170,11 +171,11 @@ def analyze_image_json(image_path: str, prompt: str, *, provider: str | None = N
     else:
         raise ValueError("provider must be 'openai' or 'gemini'")
     if raw.startswith("```"):
-        raw = "\n".join(
+        raw = raw.split("\n", 1)[-1]
         if raw.endswith("```"):
-        raw = "\n".join(
+            raw = raw[:-3].strip()
         if raw.lower().startswith("json"):
-        raw = "\n".join(
+            raw = raw[4:].strip()
     try:
         value = json.loads(raw)
     except json.JSONDecodeError as exc:
@@ -182,4 +183,3 @@ def analyze_image_json(image_path: str, prompt: str, *, provider: str | None = N
     if not isinstance(value, dict):
         raise AIProviderError("Vision model must return a JSON object")
     return value
-
