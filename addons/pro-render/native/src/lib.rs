@@ -13,12 +13,14 @@ mod windows_renderer {
     use windows::core::Interface;
     use windows::Win32::Foundation::{HMODULE, RPC_E_CHANGED_MODE};
     use windows::Win32::Graphics::Direct2D::Common::{
-        D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT, D2D_RECT_F,
+        D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT, D2D_POINT_2U,
+        D2D_RECT_F, D2D_SIZE_U,
     };
     use windows::Win32::Graphics::Direct2D::{
         D2D1CreateFactory, ID2D1DeviceContext, ID2D1Factory1, ID2D1RenderTarget,
         D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
-        D2D1_ELLIPSE, D2D1_FACTORY_TYPE_SINGLE_THREADED,
+        D2D1_ELLIPSE, D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_BITMAP_OPTIONS_CPU_READ,
+        D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_MAP_OPTIONS_READ,
     };
     use windows::Win32::Graphics::Direct3D::{
         D3D_DRIVER_TYPE_HARDWARE, D3D_FEATURE_LEVEL_10_0, D3D_FEATURE_LEVEL_10_1,
@@ -125,6 +127,24 @@ mod windows_renderer {
         };
         let target =
             unsafe { context.CreateBitmapFromWicBitmap(&bitmap, Some(&bitmap_properties))? };
+        let readback_properties = D2D1_BITMAP_PROPERTIES1 {
+            pixelFormat: D2D1_PIXEL_FORMAT {
+                format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+            },
+            dpiX: 96.0,
+            dpiY: 96.0,
+            bitmapOptions: D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+            colorContext: ManuallyDrop::new(None),
+        };
+        let readback = unsafe {
+            context.CreateBitmap(
+                D2D_SIZE_U { width, height },
+                None,
+                0,
+                &readback_properties,
+            )?
+        };
         unsafe {
             context.SetTarget(&target);
             context.BeginDraw();
@@ -189,16 +209,24 @@ mod windows_renderer {
             context.EndDraw(None, None)?;
         }
 
-        let rect = WICRect {
-            X: 0,
-            Y: 0,
-            Width: width as i32,
-            Height: height as i32,
-        };
+        // The WIC source bitmap is only used to initialize the D2D target.
+        // Copy the rendered D2D target into a CPU-readable bitmap before mapping;
+        // reading the original WIC source would return the untouched transparent image.
         let stride = width.checked_mul(4).expect("validated width");
         let mut bgra = vec![0u8; (stride * height) as usize];
         unsafe {
-            bitmap.CopyPixels(&rect, stride, &mut bgra)?;
+            readback.CopyFromBitmap(
+                Some(&D2D_POINT_2U { x: 0, y: 0 }),
+                &target,
+                None,
+            )?;
+            let mapped = readback.Map(D2D1_MAP_OPTIONS_READ)?;
+            for row in 0..height {
+                let source = mapped.bits.add((row * mapped.pitch) as usize);
+                let destination = bgra.as_mut_ptr().add((row * stride) as usize);
+                std::ptr::copy_nonoverlapping(source, destination, stride as usize);
+            }
+            readback.Unmap()?;
         }
 
         // WIC returns premultiplied BGRA; the Python API promises straight RGBA.
