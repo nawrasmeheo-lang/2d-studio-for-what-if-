@@ -47,6 +47,19 @@ sampler uses FootLock hysteresis and corrects the root from planted-foot
 anchors; it is an approximate 2D constraint, not a full leg IK solver. It
 works best with a top-level root bone and left_foot / right_foot bones.
 
+## Pose-sequence quality report
+
+`rig2d.animation_quality.analyze_pose_sequence(rig, frames, fps=24, ...)`
+provides deterministic structural QA over sampled poses. Each frame contains a
+finite, strictly increasing `time`, a rig-local `pose` mapping, and optional
+`contacts` mapping from foot-bone names to `FootLock` values. The report measures
+maximum planted-foot speed in world units per second and maximum per-bone scale
+drift. Configurable thresholds emit `foot_slide` and `bone_length_drift` issues;
+`ok` is false when either threshold is exceeded. Invalid samples, unknown bones,
+malformed contact states, and non-finite settings fail fast with `ValueError`.
+This report is intended for CI and pre-render checks; it cannot judge silhouette,
+acting appeal, texture quality, or semantic correctness.
+
 ## Secondary motion and camera
 
 Secondary chains retain fixed segment lengths and subdivide larger time steps
