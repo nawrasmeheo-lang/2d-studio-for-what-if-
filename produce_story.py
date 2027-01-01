@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+from rig2d.cinematic_orchestrator import inspect_shot, require_approved_shots
 
 from plan_story import plan_story
 from produce_scene import produce_manifest
@@ -272,6 +273,7 @@ def produce_story(story_path, environment, character, output, fps=24,
     )
     timeline = {item["shot"]: item for item in edit_plan["timeline"]}
     shot_paths = []
+    shot_reviews = []
     dialogue_tracks = []
     effect_tracks = []
     dialogue_dir = output.with_name(output.stem + ".dialogue")
@@ -292,7 +294,11 @@ def produce_story(story_path, environment, character, output, fps=24,
                 raise RuntimeError(f"shot renderer did not produce a valid file: {partial}")
             partial.replace(shot)
             _record_cached_shot(shot, manifest, fps, viewport, quality)
+        review = inspect_shot(shot, shot_length, viewport,
+                              output.with_name(output.stem + ".shot-reviews"))
+        shot_reviews.append(review)
         shot_paths.append(shot)
+    require_approved_shots(shot_reviews)
     assemble_episode_video(shot_paths, edit_plan, output, fps, viewport)
     audio_tracks = list(dialogue_tracks)
     music_path = output.with_name(output.stem + ".music.wav")
@@ -328,7 +334,9 @@ def produce_story(story_path, environment, character, output, fps=24,
             "transitions": sum(1 for item in edit_plan["timeline"]
                                if item["transition_in"]["duration"] > 0),
             "edit_plan": str(Path(manifests[0]).parent / "episode_edit_plan.json"),
-            "resume_enabled": bool(resume)}
+            "resume_enabled": bool(resume),
+            "shot_reviews": shot_reviews,
+            "shot_review_directory": str(output.with_name(output.stem + ".shot-reviews"))}
 
 
 def main():
