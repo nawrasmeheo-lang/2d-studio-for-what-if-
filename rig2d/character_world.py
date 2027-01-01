@@ -157,11 +157,11 @@ def _generate_character(brief_data: dict, root: Path, provider: str, resume: boo
     }
     for part in parts:
         path = package / "layers" / f"{part}.png"
-        bind_bone = LAYER_BINDINGS.get(part, {
+        bind_bone = LAYER_BINDINGS.get(part) or {
             "hair_back": "hair_back_1", "hair_side": "hair_side_1",
             "hoodie_strings": "hoodie_string_1", "coat_tail": "coat_tail_1",
             "scarf_tail": "scarf_tail_1", "loose_accessory": "accessory_1",
-        }[part])
+        }.get(part)
         start_joint, end_joint = LAYER_LANDMARK_PAIRS.get(part, ("neck", "neck"))
         prompt = (
             f"Create ONLY the {part_descriptions[part]} for this exact 2D animated character. "
