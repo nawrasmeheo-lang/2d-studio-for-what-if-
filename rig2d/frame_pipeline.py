@@ -10,7 +10,7 @@ from .lighting import apply_grade
 from .point_lights import illuminate
 from .atmosphere import Atmosphere, render_fog
 from .particles2d import ParticleStyle, render_particles
-from .prop_system import PropEvent, sample_prop_poses
+from .prop_system import PropEvent, sample_prop_poses, resolve_prop_attachments
 
 
 @dataclass(frozen=True)
@@ -54,13 +54,15 @@ class FramePipeline:
         self.renderer = renderer
         self.environment = environment
 
-    def render(self, camera, viewport, time, actors=(), plan=None, background=(0, 0, 0, 0)):
+    def render(self, camera, viewport, time, actors=(), plan=None, background=(0, 0, 0, 0),
+               attachments=None):
         if not isfinite(time):
             raise ValueError("invalid time")
         plan = FramePlan() if plan is None else plan
         if not isinstance(plan, FramePlan):
             raise TypeError("invalid plan")
         prop_poses = sample_prop_poses(self.environment.props, plan.prop_events, time)
+        prop_poses = resolve_prop_attachments(prop_poses, attachments or {})
         layers = [Surface(render_camera(self.renderer, self.environment, camera,
                                         viewport, prop_poses=prop_poses),
                           plan.environment_depth)]
