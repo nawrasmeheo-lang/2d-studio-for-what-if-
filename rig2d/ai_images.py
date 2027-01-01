@@ -13,7 +13,8 @@ from .ai_text import AIProviderError
 
 
 def generate_image(prompt: str, output: str | Path, *, provider: str | None = None,
-                   model: str | None = None, size: str = "1024x1024", timeout: float = 120.0) -> Path:
+                   model: str | None = None, size: str = "1024x1024", timeout: float = 120.0,
+                   transparent_background: bool = False) -> Path:
     """Generate one PNG image using OpenAI Images or Gemini image output."""
     if not isinstance(prompt, str) or not prompt.strip():
         raise ValueError("prompt must be a non-empty string")
@@ -24,6 +25,8 @@ def generate_image(prompt: str, output: str | Path, *, provider: str | None = No
             raise AIProviderError("OPENAI_API_KEY is not configured")
         payload = {"model": model or os.getenv("OPENAI_IMAGE_MODEL", "gpt-image-1"),
                    "prompt": prompt, "size": size, "quality": "high", "output_format": "png"}
+        if transparent_background:
+            payload["background"] = "transparent"
         url, headers = "https://api.openai.com/v1/images/generations", {"Authorization": f"Bearer {key}"}
     elif selected == "gemini":
         key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
@@ -32,6 +35,8 @@ def generate_image(prompt: str, output: str | Path, *, provider: str | None = No
         chosen = model or os.getenv("GEMINI_IMAGE_MODEL", "gemini-2.0-flash-preview-image-generation")
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{quote(chosen, safe='')}:generateContent?key={quote(key, safe='')}"
         headers = {}
+        if transparent_background:
+            prompt += "\\nThe output must be a PNG with a genuinely transparent alpha background; do not draw a checkerboard."
         payload = {"contents": [{"parts": [{"text": prompt}]}],
                    "generationConfig": {"responseModalities": ["TEXT", "IMAGE"]}}
     else:
