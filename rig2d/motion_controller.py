@@ -23,6 +23,7 @@ class MotionEvent:
     travel: float = 0.
     fade_in: float = 0.12
     fade_out: float = 0.12
+    fade_curve: str = "smootherstep"
 
     def __post_init__(self):
         if not all(isfinite(x) for x in (self.start, self.end, self.strength, self.travel,
@@ -31,6 +32,11 @@ class MotionEvent:
         if (self.start < 0 or self.end <= self.start or not 0 <= self.strength <= 1
                 or self.fade_in < 0 or self.fade_out < 0):
             raise ValueError("invalid event")
+        from .easing import apply_easing
+        try:
+            apply_easing(0.5, self.fade_curve)
+        except ValueError:
+            raise ValueError("invalid fade curve") from None
         if self.name not in MOTION_NAMES:
             raise ValueError("unknown motion " + str(self.name))
         if self.travel and self.name not in ("walk", "run"):
@@ -45,10 +51,10 @@ class MotionEvent:
         if not self.start <= t < self.end:
             return 0.
         fade_in = 1. if self.fade_in == 0 else apply_easing(
-            (t - self.start) / self.fade_in, "smoothstep"
+            (t - self.start) / self.fade_in, self.fade_curve
         )
         fade_out = 1. if self.fade_out == 0 else apply_easing(
-            (self.end - t) / self.fade_out, "smoothstep"
+            (self.end - t) / self.fade_out, self.fade_curve
         )
         return self.strength * min(fade_in, fade_out)
 
