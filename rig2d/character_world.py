@@ -21,6 +21,7 @@ from .character_import import import_character_package
 from .character_identity import create_identity_lock
 from .story_plan import load_story_plan
 from .environment_props import generate_environment_props
+from .asset_pipeline import generate_asset, inspect_png, write_asset_quality_report
 
 
 def _slug(value: str) -> str:
@@ -29,17 +30,11 @@ def _slug(value: str) -> str:
 
 
 def _valid_png(path: Path, *, transparent: bool = False) -> bool:
-    if not path.is_file():
-        return False
+    """Return true only for decodable PNGs with visible content and required alpha."""
     try:
-        with Image.open(path) as image:
-            image.load()
-            if image.format != "PNG" or image.width < 64 or image.height < 64:
-                return False
-            if transparent and image.convert("RGBA").getchannel("A").getextrema()[0] != 0:
-                return False
+        inspect_png(path, transparent=transparent)
         return True
-    except Exception:
+    except (OSError, ValueError):
         return False
 
 
@@ -89,16 +84,12 @@ EXACT CHARACTER NAMES:
 
 
 def _generate_or_resume(prompt: str, path: Path, provider: str, *, transparent: bool,
-                        resume: bool, size: str = "1024x1024") -> None:
-    if resume and _valid_png(path, transparent=transparent):
-        return
-    generate_image(prompt, path, provider=provider, size=size,
-                   transparent_background=transparent)
-    if not _valid_png(path, transparent=transparent):
-        raise ValueError(
-            f"Generated asset {path.name} is not a valid {'transparent ' if transparent else ''}PNG. "
-            "The provider must return a real PNG with the requested alpha channel."
-        )
+                        resume: bool, size: str = "1024x1024") -> dict:
+    """Generate one prompt-bound asset, retry provider failures, and validate before commit."""
+    return generate_asset(
+        prompt, path, provider, generate_image,
+        transparent=transparent, size=size, resume=resume, attempts=3,
+    )
 
 
 def _generate_character(brief_data: dict, root: Path, provider: str, resume: bool) -> Path:
@@ -322,6 +313,19 @@ def generate_character_world(story_plan_path: str | Path, output_dir: str | Path
                 "blueprint_count": len(generated.get("blueprints", [])),
                 "manifest": path.relative_to(root).as_posix(),
             }
+    quality_assets = []
+    for asset_path in sorted(root.rglob("*.png")):
+        relative = asset_path.relative_to(root).as_posix()
+        is_character_layer = relative.startswith("characters/") and "/layers/" in relative
+        quality_assets.append({
+            **inspect_png(asset_path, transparent=is_character_layer),
+            "relative_path": relative,
+            "asset_kind": "character_layer" if is_character_layer else (
+                "environment" if relative.startswith("environments/") else "prop_or_other"
+            ),
+        })
+    quality_report = write_asset_quality_report(root, quality_assets)
+
     roster_path = root / "character_roster.json"
     roster_path.write_text(json.dumps(character_assets, ensure_ascii=False, indent=2), encoding="utf-8")
     result = {
@@ -331,6 +335,8 @@ def generate_character_world(story_plan_path: str | Path, output_dir: str | Path
         "character_roster": str(roster_path),
         "environments": environments,
         "environment_props": environment_props,
+        "asset_quality_report": str(quality_report),
+        "asset_count": len(quality_assets),
         "output_dir": str(root),
         "resume_enabled": resume,
         "note": "Image-model layer alignment, prop appearance and object placement still require visual review before final film export.",
