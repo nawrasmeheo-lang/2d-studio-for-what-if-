@@ -90,3 +90,29 @@
 - AI output is schema-validated, resumable and safely written.
 - The addon exposes scene dressing and modular building generation.
 - Full test and CI evidence is reported without overstating live AI visual quality.
+
+### Task 7: Automatic story-to-prop generation and action binding
+
+**Files:**
+- Modify: rig2d/ai_story_director.py
+- Modify: rig2d/story_plan.py
+- Modify: rig2d/character_world.py
+- Modify: rig2d/story_adapter.py
+- Modify: produce_story.py
+- Create: tests/test_story_adapter_props.py
+
+- [x] Extend AI storyboard output with validated named prop actions.
+- [x] Preserve prop actions in story plan checkpoints.
+- [x] Generate each location's prop pack automatically during world generation.
+- [x] Require story-mentioned prop names and action-required visual states in generated packs.
+- [x] Resolve named prop actions into environment prop IDs and scene-manifest events.
+- [x] Retiming now scales prop event times together with other shot events.
+- [ ] Execute focused and full test suites when a runnable CI environment is available.
+
+### Task 8: Depth correctness and world resume safety
+
+- [x] Interleave prop sprites with environment layers by depth.
+- [x] Clip partially off-screen props safely.
+- [x] Preserve authored props and non-background layers when refreshing environment backgrounds.
+- [x] Add tests for depth ordering, offscreen clipping and world resume preservation.
+- [ ] Verify all changes in CI against the final PR head.
