@@ -85,7 +85,15 @@ def validate_story_plan(plan: Any) -> dict:
         raise ValueError("unsupported story plan version")
     if not isinstance(plan.get("story"), str) or not plan["story"].strip():
         raise ValueError("story plan is missing its source story")
-    scenes = _validate_scenes(plan.get("scenes"))
+    raw_scenes = plan.get("scenes")
+    if isinstance(raw_scenes, list) and raw_scenes and "location" in raw_scenes[0]:
+        raw_scenes = [{
+            "background": scene.get("location"),
+            "duration": scene.get("duration_seconds"),
+            "mood": scene.get("mood", "calm"),
+            "actors": scene.get("characters"),
+        } if isinstance(scene, dict) else scene for scene in raw_scenes]
+    scenes = _validate_scenes(raw_scenes)
     plan["scenes"] = scenes
     names = {}
     locations = set()
