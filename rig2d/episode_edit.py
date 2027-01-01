@@ -103,9 +103,13 @@ def build_episode_edit(manifest_paths, transition_seconds=0.16):
             transition = {"type": "dip_to_black", "duration": min(0.28, transition_seconds*1.5)}
         else:
             transition = {"type": "crossfade", "duration": transition_seconds}
+        overlap = min(float(transition["duration"]), max(0.0, duration-0.01),
+                      max(0.0, offset-0.01)) if index else 0.0
+        episode_in = max(0.0, offset-overlap)
+        episode_out = episode_in + duration
         timeline.append({
             "shot": shot["path"].name, "source_in": 0.0, "source_out": duration,
-            "episode_in": round(offset, 4), "episode_out": round(offset+duration, 4),
+            "episode_in": round(episode_in, 4), "episode_out": round(episode_out, 4),
             "transition_in": transition,
             "pacing": "fast" if mood in ("impact", "action", "tense") else "measured",
         })
@@ -116,9 +120,9 @@ def build_episode_edit(manifest_paths, transition_seconds=0.16):
                 if not 0 <= start < end <= duration:
                     raise ValueError("dialogue line outside shot duration")
                 dialogue.append({"character": name, "text": line["text"],
-                                 "start": round(offset+start, 4),
-                                 "end": round(offset+end, 4)})
-        offset += duration
+                                 "start": round(episode_in+start, 4),
+                                 "end": round(episode_in+end, 4)})
+        offset = episode_out
     return {
         "version": 1, "duration": round(offset, 4),
         "shot_count": len(timeline), "timeline": timeline,
