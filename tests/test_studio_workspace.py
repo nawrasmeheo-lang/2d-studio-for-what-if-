@@ -6,7 +6,7 @@ from rig2d.studio_workspace import SceneCatalog
 class SceneCatalogTests(unittest.TestCase):
     def test_starts_with_three_default_scene_names(self):
         catalog = SceneCatalog()
-        self.assertEqual(catalog.names, [
+        self.assertEqual(list(catalog.names), [
             "Scene 01", "Scene 02", "Scene 03",
         ])
 
@@ -39,7 +39,7 @@ class SceneCatalogTests(unittest.TestCase):
         self.assertEqual(catalog.rename(0, "  Opening  "), "Opening")
         with self.assertRaises(ValueError):
             catalog.rename(0, "   ")
-        self.assertEqual(catalog.names, ["Opening"])
+        self.assertEqual(list(catalog.names), ["Opening"])
 
     def test_remove_scene_remaps_every_state_map_without_aliasing(self):
         catalog = SceneCatalog(["Intro", "Forest", "Final"])
