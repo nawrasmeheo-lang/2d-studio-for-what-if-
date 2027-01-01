@@ -23,6 +23,20 @@ class SceneMotionManifestTests(unittest.TestCase):
             self.assertEqual(event.expression,"happy")
             self.assertEqual(event.priority,2)
 
+    def test_secondary_chain_bindings_load_for_hair_and_cloth_follow_through(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            (root/"env.json").write_text(json.dumps({"version":1,"size":[100,100],"layers":[],"anchors":{"floor":[50,80]}}),encoding="utf-8")
+            chain={"root":"head","bones":["hair_1","hair_2"],"lengths":[12,9],"direction":[0,1],"frequency":8,"damping":0.72}
+            scene_data={"version":1,"environment":"env.json","duration":2,"actors":[{"id":"hero","asset":"hero.json","anchor":"floor","chain_bindings":[chain]}]}
+            (root/"scene.json").write_text(json.dumps(scene_data),encoding="utf-8")
+            binding=load_scene(root/"scene.json").actors[0].chain_bindings[0]
+            self.assertEqual(binding.root,"head")
+            self.assertEqual(binding.bones,("hair_1","hair_2"))
+            self.assertEqual(binding.lengths,(12,9))
+            self.assertEqual(binding.frequency,8)
+            self.assertAlmostEqual(binding.damping,.72)
+
     def test_no_motion_defaults_empty(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)
