@@ -12,7 +12,7 @@ from pathlib import Path
 
 from audio_engine import speech_cues
 from .ai_audio import generate_speech
-from .viseme_alignment import align_text_to_visemes
+from .viseme_alignment import align_audio_to_visemes
 
 
 def _slug(value: str) -> str:
@@ -164,7 +164,7 @@ def synthesize_manifest_dialogue(manifest_path: str | Path, output_dir: str | Pa
                 cue for cue in face_cues if cue["end"] > cue["start"])
             usable_duration = min(_wav_duration(wav_path), scene_duration - start)
             actor.setdefault("phonemes", []).extend(
-                align_text_to_visemes(text, start, usable_duration))
+                align_audio_to_visemes(text, start, usable_duration, wav_path))
     # Sorted cue arrays enable logarithmic lookup during frame rendering.
     for actor in data.get("actors", []):
         if isinstance(actor.get("phonemes"), list):
