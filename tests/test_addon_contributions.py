@@ -46,6 +46,23 @@ class ContributionRegistryTests(unittest.TestCase):
         runtime.disable("sample")
         self.assertEqual(runtime.contributions.snapshot(), ())
 
+    def test_runtime_revokes_contributions_when_start_fails_after_registering(self):
+        runtime = Runtime()
+
+        class Plugin:
+            def start(self, context):
+                context.services["contribute"](
+                    Contribution("ui.panel", "sample.panel", "Sample", lambda parent: parent)
+                )
+                raise RuntimeError("failed after registration")
+            def stop(self):
+                pass
+
+        runtime.register(Manifest("sample", "1", provides=("ui.panel",)), Plugin)
+        with self.assertRaises(AddonError):
+            runtime.enable("sample")
+        self.assertEqual(runtime.contributions.snapshot(), ())
+
     def test_runtime_rejects_undeclared_contribution_and_rolls_back(self):
         runtime = Runtime()
 
