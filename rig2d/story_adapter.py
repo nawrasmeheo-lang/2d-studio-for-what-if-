@@ -15,6 +15,9 @@ from .ai_story_director import direct_story_with_ai
 from .environment_manifest import load_environment
 from .character_identity import resolve_character_identity
 from .prop_system import PropEvent
+from .cinematic_director import plan_camera_keys
+from .continuity import write_continuity_report
+from .episode_edit import preflight_episode, write_episode_edit
 
 
 _ACTION_MOTION = {
@@ -159,26 +162,8 @@ def plan_story(
         if shot_duration <= 0:
             raise ValueError("shot duration must be positive")
         prop_events_manifest = resolve_prop_events(shot, env)
-        center = [env.size[0] / 2, env.size[1] / 2]
         shot_type = shot.get("shot_type", "wide")
-        zoom_start = {"wide": 0.92, "medium": 1.0, "close-up": 1.22, "action": 1.08}.get(shot_type, 1.0)
-        mood_push = 0.10 if shot["mood"] in ("tense", "impact") else 0.035
-        actor_starts = [actor.get("start", (0.5, 0.8)) for actor in shot["actors"]]
-        actor_ends = [actor.get("end", actor.get("start", (0.5, 0.8))) for actor in shot["actors"]]
-        group_start = (
-            sum(float(p[0]) for p in actor_starts) / len(actor_starts),
-            sum(float(p[1]) for p in actor_starts) / len(actor_starts),
-        )
-        group_end = (
-            sum(float(p[0]) for p in actor_ends) / len(actor_ends),
-            sum(float(p[1]) for p in actor_ends) / len(actor_ends),
-        )
-        camera_start = [group_start[0] * env.size[0], group_start[1] * env.size[1]]
-        camera_end = [group_end[0] * env.size[0], group_end[1] * env.size[1]]
-        camera = [
-            {"time": 0.0, "center": camera_start, "zoom": zoom_start},
-            {"time": shot_duration, "center": camera_end, "zoom": zoom_start + mood_push},
-        ]
+        camera = plan_camera_keys(shot, env.size)
         actors_manifest = []
         dialogue = []
         identities = {}
@@ -251,6 +236,29 @@ def plan_story(
         target = destination_root / f"{_slug(story[:32])}_{index:03d}.scene.json"
         target.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         outputs.append(target)
+
+    # Persist a machine-readable continuity and edit plan beside the scene manifests.
+    report_root = outputs[0].parent
+    continuity = write_continuity_report(
+        outputs, report_root / "continuity_report.json"
+    )
+    edit_plan = write_episode_edit(
+        outputs, report_root / "episode_edit_plan.json"
+    )
+    quality = preflight_episode(outputs)
+    if not quality["ok"]:
+        raise ValueError("episode preflight failed: " + json.dumps(quality["errors"], ensure_ascii=False))
+    (report_root / "production_quality_report.json").write_text(
+        json.dumps({
+            "ok": True,
+            "shot_count": len(outputs),
+            "continuity_warnings": continuity["warnings"],
+            "edit_duration": edit_plan["duration"],
+            "quality_errors": quality["errors"],
+            "quality_warnings": quality["warnings"],
+        }, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
     return outputs
 
 
