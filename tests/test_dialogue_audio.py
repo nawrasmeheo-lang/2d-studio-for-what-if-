@@ -92,7 +92,10 @@ class DialogueAudioTests(unittest.TestCase):
                     "face_events": [{"start": 1, "end": 2, "expression": "talking"}],
                     "phonemes": [{"start": 1.25, "end": 1.5, "shape": "AA"}]
                 }],
-                "camera": [{"time": 2, "center": [0, 0]}]
+                "camera": [{"time": 2, "center": [0, 0]}],
+                "metadata": {"dialogue": [{"character": "Ari", "lines": [
+                    {"text": "Hello", "start": 1.25, "end": 1.75}
+                ]}]}
             }), encoding="utf-8")
             _retime_manifest(manifest, 8)
             saved = json.loads(manifest.read_text(encoding="utf-8"))
@@ -103,6 +106,9 @@ class DialogueAudioTests(unittest.TestCase):
                 "start": 2.5, "end": 3.0, "shape": "AA"
             })
             self.assertEqual(saved["camera"][0]["time"], 4)
+            self.assertEqual(saved["metadata"]["dialogue"][0]["lines"][0], {
+                "text": "Hello", "start": 2.5, "end": 3.5
+            })
 
 if __name__ == "__main__":
     unittest.main()
