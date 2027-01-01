@@ -11,7 +11,6 @@ mod windows_renderer {
     use std::collections::HashMap;
     use std::mem::ManuallyDrop;
     use windows::core::Interface;
-    use windows_numerics::Vector2;
     use windows::Win32::Foundation::{HMODULE, RPC_E_CHANGED_MODE};
     use windows::Win32::Graphics::Direct2D::Common::{
         D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT, D2D_RECT_F,
@@ -37,6 +36,7 @@ mod windows_renderer {
         CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER,
         COINIT_APARTMENTTHREADED,
     };
+    use windows_numerics::Vector2;
 
     struct ComApartment {
         owned: bool,
