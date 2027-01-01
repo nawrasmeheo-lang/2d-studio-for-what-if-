@@ -8,7 +8,7 @@ from rig2d.character import load_character
 from rig2d.playback import PerformancePlayer
 from rig2d.scene_production import produce_scene
 
-def produce_manifest(scene_path,output,viewport=(640,360),fps=24,quality=2,safe=True,music=None):
+def produce_manifest(scene_path,output,viewport=(640,360),fps=24,quality=2,safe=True,music=None,render_engine=None):
     scene_path=Path(scene_path).resolve()
     data=json.loads(scene_path.read_text(encoding="utf-8"))
     env_manifest=safe_path(scene_path.parent,data["environment"])
@@ -24,7 +24,7 @@ def produce_manifest(scene_path,output,viewport=(640,360),fps=24,quality=2,safe=
                                             phonemes=actor.phonemes,
                                             ik_events=actor.ik_events,
                                             attachment_points=actor.attachment_points)
-    return produce_scene(scene,renderer,players,output,viewport,fps,music=music,quality=quality,safe=safe)
+    return produce_scene(scene,renderer,players,output,viewport,fps,music=music,quality=quality,safe=safe,render_engine=render_engine)
 
 def main():
     parser=argparse.ArgumentParser(description="Produce a universal 2D scene manifest as MP4")
