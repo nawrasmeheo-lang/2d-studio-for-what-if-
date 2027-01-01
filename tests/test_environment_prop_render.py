@@ -48,6 +48,16 @@ class EnvironmentPropRenderTests(unittest.TestCase):
                                   (100, 100), prop_poses=(pose,))
             self.assertEqual(image.getpixel((50, 50)), (138, 15, 20, 255))
 
+    def test_partially_offscreen_prop_is_clipped_without_render_error(self):
+        with tempfile.TemporaryDirectory() as folder:
+            renderer, env = self._setup(folder)
+            from rig2d.prop_system import PropPose
+            pose = PropPose("sword", "sword.png", (-5, 50), 0, 1, 1, True, None)
+            image = render_camera(renderer, env, CameraState((50, 50), 1.0),
+                                  (100, 100), prop_poses=(pose,))
+            self.assertEqual(image.getpixel((0, 50)), (255, 0, 0, 255))
+            self.assertEqual(image.getpixel((30, 50)), (20, 30, 40, 255))
+
 
 if __name__ == "__main__":
     unittest.main()
