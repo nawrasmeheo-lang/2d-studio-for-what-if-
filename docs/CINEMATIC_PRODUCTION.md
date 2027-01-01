@@ -72,4 +72,4 @@ The review states are:
 - `review`: the video is readable but duration/viewport differs or a preview could not be generated.
 - `fail`: missing/empty or structurally invalid rendered output.
 
-Only `pass` shots proceed to episode assembly. A `review` or `fail` result raises a shot-review gate error before editing, audio muxing, or subtitle embedding. Fix the affected render/tooling issue and rerun; the existing shot cache avoids re-rendering unchanged valid shots. This is technical QA, not semantic visual evaluation of acting, composition, or story continuity.
+Only `pass` shots proceed to episode assembly. A `review` or `fail` result raises a shot-review gate error before editing, audio muxing, or subtitle embedding. For a human-reviewed exception, set `approved` to `true` in that shot’s `.review.json` report, then rerun; the approval is preserved across the next technical review. Fix the affected render/tooling issue and rerun; the existing shot cache avoids re-rendering unchanged valid shots. This is technical QA, not semantic visual evaluation of acting, composition, or story continuity.
