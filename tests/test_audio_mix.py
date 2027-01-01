@@ -12,6 +12,7 @@ class AudioMixTests(unittest.TestCase):
         self.assertIn("adelay=2500:all=1", graph)
         self.assertIn("adelay=4000:all=1", graph)
         self.assertIn("sidechaincompress", graph)
+        self.assertIn("asplit=2", graph)
         self.assertIn("volume=0.2", graph)
     def test_effects_can_mix_without_dialogue(self):
         with patch("audio_engine.executable", return_value="ffmpeg"), patch("audio_engine.run") as run:
