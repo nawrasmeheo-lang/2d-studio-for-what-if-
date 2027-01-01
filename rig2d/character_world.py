@@ -265,10 +265,16 @@ def generate_character_world(story_plan_path: str | Path, output_dir: str | Path
                         scene["prop_events"], ensure_ascii=False
                     ))
             context = "; ".join(part for part in context_parts if part)
+            required_props = list(dict.fromkeys(
+                event["prop_name"]
+                for scene in plan["scenes"] if scene.get("location") == location
+                for event in scene.get("prop_events", [])
+                if isinstance(event, dict) and isinstance(event.get("prop_name"), str)
+            ))
             generated = generate_environment_props(
                 path, context or ("A story location: " + location), provider=provider,
                 max_props=max_props_per_environment, resume=resume, mode=prop_mode,
-                include_blueprints=True,
+                include_blueprints=True, required_props=required_props,
             )
             environment_props[location] = {
                 "prop_count": len(generated["props"]),
