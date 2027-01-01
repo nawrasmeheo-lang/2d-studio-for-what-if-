@@ -202,7 +202,7 @@ def _generate_environment(location: str, scenes: list[dict], root: Path,
     # Preserve an existing, user-authored/legacy background when refreshing its
     # environment manifest. It has no prompt sidecar, so it cannot be safely
     # attributed to the current prompt; validating it is safer than overwriting it.
-    legacy_background = resume and image_path.is_file() and not _metadata_path(image_path).is_file()
+    legacy_background = resume and image_path.is_file() and not image_path.with_name(image_path.name + ".asset.json").is_file()
     if legacy_background:
         inspect_png(image_path)
     else:
