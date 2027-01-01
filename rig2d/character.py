@@ -1,5 +1,6 @@
 """Engine-native textured character assembly without external animation software."""
 import json
+from dataclasses import replace
 from pathlib import Path
 from PIL import Image, ImageDraw
 from .core import Bone, Rig, Transform, Vertex
@@ -59,7 +60,21 @@ class Character:
 
     def render(self, pose, size, quality=2, safe=False, expression="neutral", viseme=None):
         parts = list(self._parts_for_expression(expression))
-        if viseme is not None and viseme in self._viseme_parts:
+        if isinstance(viseme, tuple):
+            if (len(viseme) != 3 or viseme[0] not in self._viseme_parts
+                    or viseme[1] not in self._viseme_parts
+                    or not isinstance(viseme[2], (int, float))
+                    or not 0.0 <= viseme[2] <= 1.0):
+                raise ValueError("invalid viseme crossfade")
+            first, second, blend = viseme
+            parts = [part for part in parts if part.face_feature != "mouth"]
+            if blend < 1.0:
+                parts.append(replace(self._viseme_parts[first],
+                                     opacity=1.0 - float(blend)))
+            if blend > 0.0:
+                parts.append(replace(self._viseme_parts[second],
+                                     opacity=float(blend)))
+        elif viseme is not None and viseme in self._viseme_parts:
             parts = [part for part in parts if part.face_feature != "mouth"]
             parts.append(self._viseme_parts[viseme])
         return render_scene(parts, pose, size, quality, safe)
