@@ -42,6 +42,11 @@ def render_camera(renderer, environment, camera, viewport,
         out.alpha_composite(frame)
 
     props_by_id = {prop.id: prop for prop in environment.props}
+    if not prop_poses and environment.props:
+        from .prop_system import PropPose
+        prop_poses = tuple(PropPose(prop.id, prop.asset, prop.position, prop.rotation, 1.0,
+                                   prop.opacity, True, "default" if prop.states else None)
+                           for prop in environment.props)
     if prop_poses:
         if not all(getattr(pose, "prop_id", None) in props_by_id for pose in prop_poses):
             raise ValueError("prop pose references unknown environment prop")
