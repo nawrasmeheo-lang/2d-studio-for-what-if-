@@ -85,7 +85,8 @@ class CharacterGenerationTests(unittest.TestCase):
             data = json.loads(path.read_text(encoding="utf-8"))
             self.assertEqual(data["character_id"], "nour_main")
             self.assertTrue((Path(directory) / "generation_prompt.txt").is_file())
-            self.assertTrue((Path(directory) / "rig_reference_prompt.txt").is_file())\n            self.assertTrue((Path(directory) / "rig_schema.json").is_file())
+            self.assertTrue((Path(directory) / "rig_reference_prompt.txt").is_file())
+            self.assertTrue((Path(directory) / "rig_schema.json").is_file())
 
 
 if __name__ == "__main__":
