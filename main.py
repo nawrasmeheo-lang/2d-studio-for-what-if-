@@ -204,7 +204,7 @@ class Editor(QMainWindow):
         self.rigged_character_path = ''
         from rig2d.addon_runtime import Runtime
         from rig2d.addon_discovery import install
-        from rig2d.addon_host import create_engine
+        from rig2d.render_manager import RenderEngineManager
         self.addon_runtime = Runtime()
         self.addon_startup_errors = []
         try:
@@ -216,11 +216,13 @@ class Editor(QMainWindow):
                     self.addon_startup_errors.append(f"{addon_name}: {exc}")
         except Exception as exc:
             self.addon_startup_errors.append(str(exc))
-        self.render_engine = create_engine(
-            self.addon_runtime.contributions, "pro-render.engine",
+        self.render_engine_manager = RenderEngineManager(
+            self.addon_runtime.contributions,
             self.create_builtin_render_engine,
+            selected_id="pro-render.engine",
         )
-        self.active_render_engine_id = "pro-render.engine"
+        self.render_engine = self.render_engine_manager.current()
+        self.active_render_engine_id = self.render_engine_manager.active_id or ""
         self.active_scene = 0
         self.frame_count = 240
         self.fps = 24
@@ -939,14 +941,10 @@ class Editor(QMainWindow):
         if not hasattr(self, "render_engine_choice"):
             return
         engine_id = self.render_engine_choice.itemData(index)
-        from rig2d.addon_host import create_engine
         try:
-            engine = create_engine(
-                self.addon_runtime.contributions, engine_id,
-                self.create_builtin_render_engine,
-            )
+            engine = self.render_engine_manager.select(engine_id or None)
             self.render_engine = engine
-            self.active_render_engine_id = engine_id or ""
+            self.active_render_engine_id = self.render_engine_manager.active_id or ""
             self.refresh_render_backend_status()
             self.statusBar().showMessage(
                 "Rendering engine: " + (self.render_engine_choice.currentText()), 3000
@@ -958,7 +956,7 @@ class Editor(QMainWindow):
                 self.render_engine_choice.blockSignals(True)
                 self.render_engine_choice.setCurrentIndex(fallback_index)
                 self.render_engine_choice.blockSignals(False)
-                self.render_engine = self.create_builtin_render_engine()
+                self.render_engine = self.render_engine_manager.select(None)
                 self.active_render_engine_id = ""
 
     def mount_addon_contributions(self, parent):
@@ -1006,7 +1004,7 @@ class Editor(QMainWindow):
 
     def test_specialized_renderer(self):
         try:
-            frame = self.render_engine.render_primitives(
+            frame = self.render_engine_manager.render_primitives(
                 (640, 360),
                 [
                     {"type": "rect", "x": 48, "y": 48, "width": 220, "height": 120, "color": (45, 105, 165, 255)},
