@@ -26,6 +26,35 @@ OPTIONAL_LAYERS = ("eyes", "eyebrows", "mouth", "hair_front")
 FACE_FEATURES = ("eyes", "eyebrows", "mouth")
 FACE_VARIANT_LAYERS = tuple(f"{feature}_{expression}" for expression in EXPRESSIONS for feature in FACE_FEATURES)
 
+DEFAULT_VISUAL_STYLE_REFERENCE = """VISUAL STYLE REFERENCE — STICKMAN HOODIE HERO
+Overall language: premium 2D action-animation character design, clean graphic silhouettes,
+confident ink-like outlines, controlled cel shading, crisp readable shapes and polished finish.
+Character archetype: expressive minimalist stickman humanoid; large perfectly round or subtly
+shaped matte-black head with no nose and no realistic skin; expressive sharp white eye shapes
+that can change for emotion; slim black neck and dark simplified hands.
+Signature outfit for the baseline hero: oversized white/light-grey hooded sweatshirt with
+clear hood volume, folded fabric seams, ribbed cuffs and hem, two drawstrings and subtle
+cool lavender-blue shadow planes; loose black cargo/jogger trousers with readable pockets
+and folds; chunky white sneakers with layered soles and restrained grey/lavender details.
+Body proportions: compact stylized head, narrow athletic torso, long expressive limbs,
+clear elbow/knee silhouettes and readable hands/feet; not realistic anatomy and not a
+generic featureless stick made only of lines.
+Rendering: consistent line weight, strong separation between overlapping limbs, subtle
+fabric folds, restrained highlights, soft cool-blue rim light only on presentation sheets.
+Production layers themselves stay clean, isolated RGBA with no glow, cast shadow, scenery,
+floor, typography, colored rig lines or decorative effects.
+Continuity: same head diameter, eye spacing, hoodie construction, trouser cut, shoe design,
+limb thickness and palette across all views and poses. Change only story-required traits.
+Adapt character-specific costume, colors and accessories from the character brief; preserve
+the same graphic stickman animation language. Do not force a white hoodie on characters
+whose approved brief specifies a different costume.
+""" 
+
+
+def build_visual_style_reference() -> str:
+    return DEFAULT_VISUAL_STYLE_REFERENCE.strip()
+
+
 BONE_HIERARCHY = {
     "root": None,
     "torso": "root",
@@ -141,7 +170,9 @@ def build_rig_reference_prompt(canvas: tuple[int, int] = (1024, 1024)) -> str:
     lines = [
         "RIG2D CHARACTER GENERATION CONTRACT — VERSION 1",
         "Generate a front-facing, animation-ready 2D character that fits the exact skeleton below.",
-        "This is a structural asset contract, not merely an illustration prompt.",
+        "This is a structural and visual asset contract, not merely an illustration prompt.",
+        "VISUAL STYLE REFERENCE:",
+        build_visual_style_reference(),
         f"COORDINATE SYSTEM: shared {canvas[0]}x{canvas[1]} transparent RGBA canvas; x increases right, y increases down.",
         "Use the character's own anatomical proportions, but all part images must share identical canvas registration.",
         "BONE HIERARCHY (child -> parent):",
@@ -362,4 +393,5 @@ def write_generation_request(brief: CharacterBrief, character_id: str, output_di
     (target / "generation_prompt.txt").write_text(request["prompt"], encoding="utf-8")
     (target / "rig_reference_prompt.txt").write_text(build_rig_reference_prompt(brief.canvas), encoding="utf-8")
     (target / "rig_schema.json").write_text(json.dumps(rig_reference_schema(brief.canvas), ensure_ascii=False, indent=2), encoding="utf-8")
+    (target / "visual_style_reference.txt").write_text(build_visual_style_reference(), encoding="utf-8")
     return request_path
