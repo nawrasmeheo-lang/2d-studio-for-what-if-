@@ -66,3 +66,13 @@ The scene loader validates the chain against the character hierarchy and the
 production adapter passes it to deterministic secondary-rig playback. Chains
 must already exist in the character skeleton; this does not invent bones or
 separate flattened artwork into new layers.
+
+
+## Validation and deterministic secondary motion
+
+Scene loading rejects actor motion and facial-expression events that extend
+past the scene duration. Secondary chain bindings validate their root and bone
+names, hierarchy, segment count and positive physical parameters before
+playback. Playback uses a canonical 60 Hz simulation state so seeking and
+repeated samples can be reproduced deterministically; use `PerformancePlayer.seek`
+to reset and sample a time from the beginning.
