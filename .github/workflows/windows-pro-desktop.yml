@@ -47,14 +47,10 @@ jobs:
         run: >-
           python -m PyInstaller --noconfirm --clean --windowed --onedir
           --name WhatIfStudioPro
-          --collect-all PySide6
-          --collect-all shiboken6
-          --collect-all PIL
           --hidden-import rig2d.addon_runtime
           --hidden-import rig2d.addon_discovery
           --hidden-import rig2d.specialized_renderer
           --add-data "addons;addons"
-          --add-data "docs;docs"
           main.py
       - name: Verify packaged executable exists
         shell: pwsh
@@ -71,4 +67,4 @@ jobs:
           name: WhatIfStudioPro-Windows-x64
           path: WhatIfStudioPro-Windows-x64.zip
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 1
