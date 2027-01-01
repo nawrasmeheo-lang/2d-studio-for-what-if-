@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import tempfile
 import traceback
@@ -136,9 +137,16 @@ def run_story_studio(
     }
     checkpoint = _load_checkpoint(checkpoint_path, fingerprint, settings)
     if not resume:
-        checkpoint = _load_checkpoint(Path("__force_fresh_checkpoint__"), fingerprint, settings)
+        checkpoint = {
+            "format": "what-if-production-checkpoint",
+            "version": 1,
+            "story_sha256": fingerprint,
+            "settings": settings,
+            "status": "running",
+            "stages": {},
+        }
 
-    target_shots = (int(__import__("math").ceil(target_duration_minutes * 60 / 12))
+    target_shots = (int(math.ceil(target_duration_minutes * 60 / 12))
                     if target_duration_minutes is not None else None)
 
     plan_result = _stage(checkpoint, "story_plan", checkpoint_path, lambda: _plan(
