@@ -38,6 +38,10 @@ def _retime_manifest(path: Path, duration: float) -> None:
                 for field in ("start", "end"):
                     if field in event:
                         event[field] = round(float(event[field]) * scale, 4)
+    for event in data.get("prop_events", []):
+        for field in ("start", "end"):
+            if field in event:
+                event[field] = round(float(event[field]) * scale, 4)
     for keyframe in data.get("camera", []):
         if "time" in keyframe:
             keyframe["time"] = round(float(keyframe["time"]) * scale, 4)
