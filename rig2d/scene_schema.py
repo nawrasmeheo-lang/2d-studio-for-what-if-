@@ -21,11 +21,14 @@ class Actor:
     motion: tuple = ()
     face_events: tuple = ()
     chain_bindings: tuple = ()
+    position: tuple | None = None
     def __post_init__(self):
         if not all(isinstance(v,str) and v for v in (self.id,self.asset,self.anchor)):
             raise ValueError("actor id, asset and anchor required")
         if not isfinite(self.scale) or self.scale<=0 or not isfinite(self.z):
             raise ValueError("invalid actor transform")
+        if self.position is not None:
+            object.__setattr__(self, "position", point(self.position))
         if not all(isinstance(event,MotionEvent) for event in self.motion):
             raise TypeError("actor motion must contain MotionEvent objects")
         if not all(isinstance(event,ExpressionEvent) for event in self.face_events):
