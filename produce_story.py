@@ -1,5 +1,6 @@
 """End-to-end offline story planning, shot rendering and MP4 assembly."""
 import argparse
+import hashlib
 import json
 import math
 import shutil
@@ -94,9 +95,46 @@ def write_episode_subtitles(manifests, output_path):
     temporary.replace(target)
     return target
 
+def _shot_cache_signature(manifest, fps, viewport, quality):
+    digest = hashlib.sha256(Path(manifest).read_bytes())
+    digest.update(json.dumps({"fps": fps, "viewport": list(viewport),
+                              "quality": quality}, sort_keys=True).encode("utf-8"))
+    return digest.hexdigest()
+
+
+def _valid_cached_shot(shot, manifest, fps, viewport, quality):
+    """Only reuse a complete shot whose manifest/settings signature still matches."""
+    shot = Path(shot)
+    marker = shot.with_suffix(shot.suffix + ".resume.json")
+    ffprobe = shutil.which("ffprobe")
+    if not ffprobe or not shot.is_file() or shot.stat().st_size <= 0 or not marker.is_file():
+        return False
+    try:
+        saved = json.loads(marker.read_text(encoding="utf-8"))
+        expected = _shot_cache_signature(manifest, fps, viewport, quality)
+        if saved.get("signature") != expected:
+            return False
+        probe = subprocess.run(
+            [ffprobe, "-v", "error", "-show_entries", "format=duration",
+             "-of", "default=noprint_wrappers=1:nokey=1", str(shot)],
+            check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        duration = float(probe.stdout.strip())
+        manifest_duration = float(json.loads(Path(manifest).read_text(encoding="utf-8")).get("duration", 0))
+        return math.isfinite(duration) and manifest_duration > 0 and abs(duration - manifest_duration) <= max(0.25, 2.0 / fps)
+    except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError, subprocess.SubprocessError):
+        return False
+
+
+def _record_cached_shot(shot, manifest, fps, viewport, quality):
+    marker = Path(shot).with_suffix(Path(shot).suffix + ".resume.json")
+    payload = {"signature": _shot_cache_signature(manifest, fps, viewport, quality)}
+    temporary = marker.with_name(marker.name + ".tmp")
+    temporary.write_text(json.dumps(payload), encoding="utf-8")
+    temporary.replace(marker)
+
 def produce_story(story_path, environment, character, output, fps=24,
                   viewport=(1280, 720), quality=2, seconds_per_scene=4.0,
-                  ai_provider=None, narration=None, target_duration_seconds=None, character_assets=None, tts_provider='both'):
+                  ai_provider=None, narration=None, target_duration_seconds=None, character_assets=None, tts_provider='both', resume=True):
     story_path = Path(story_path).resolve()
     output = Path(output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -139,7 +177,14 @@ def produce_story(story_path, environment, character, output, fps=24,
             shot_offset=shot_offset, fps=fps, default_provider=ai_provider))
         shot_offset += shot_length
         shot = output.parent / (output.stem + f".shot-{index:03d}.mp4")
-        produce_manifest(manifest, shot, viewport, fps, quality)
+        if not (resume and _valid_cached_shot(shot, manifest, fps, viewport, quality)):
+            partial = shot.with_name(shot.stem + ".partial" + shot.suffix)
+            partial.unlink(missing_ok=True)
+            produce_manifest(manifest, partial, viewport, fps, quality)
+            if not partial.is_file() or partial.stat().st_size <= 0:
+                raise RuntimeError(f"shot renderer did not produce a valid file: {partial}")
+            partial.replace(shot)
+            _record_cached_shot(shot, manifest, fps, viewport, quality)
         shot_paths.append(shot)
     if len(shot_paths) == 1:
         shot_paths[0].replace(output)
@@ -187,7 +232,7 @@ def produce_story(story_path, environment, character, output, fps=24,
             "target_duration_seconds": target_duration_seconds,
             "narration": str(Path(narration).resolve()) if narration else None,
             "dialogue_lines": len(dialogue_tracks), "sound_effects": len(effect_tracks),
-            "music": str(music_path), "tts_provider_mode": tts_provider}
+            "music": str(music_path), "tts_provider_mode": tts_provider, "resume_enabled": bool(resume)}
 
 
 def main():
@@ -204,6 +249,7 @@ def main():
     parser.add_argument("--seconds-per-scene", type=float, default=4.0)
     parser.add_argument("--target-duration-minutes", type=float, help="Allocate a fixed runtime across planned shots; requires enough story beats")
     parser.add_argument("--ai-provider", choices=("openai", "gemini"), help="Use AI story direction")
+    parser.add_argument("--no-resume", action="store_true", help="Re-render every shot instead of reusing verified completed shots")
     parser.add_argument("--narration", help="Optional narration audio file to mix into the episode")
     parser.add_argument("--tts-provider", choices=("both", "openai", "gemini"), default="both", help="Dialogue voice provider mode; locked character voice providers take precedence in both mode")
     args = parser.parse_args()
@@ -212,7 +258,7 @@ def main():
     result = produce_story(args.story, args.environment, args.character,
                            args.output, args.fps, (args.width, args.height),
                            args.quality, args.seconds_per_scene, args.ai_provider,
-                           args.narration, target, character_assets, args.tts_provider)
+                           args.narration, target, character_assets, args.tts_provider, not args.no_resume)
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
