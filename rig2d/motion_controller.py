@@ -1,5 +1,6 @@
 """Reference-driven procedural 2D performance for the 15-bone humanoid rig."""
 from dataclasses import dataclass
+from collections.abc import Mapping
 from math import sin, cos, pi, isfinite
 from .core import Transform
 from .pose_library import combine, breathing
@@ -85,7 +86,14 @@ class MotionController:
         events = tuple(events)
         cues = tuple(cues)
         pose = self.sample(t, events, cues)
+        if contact_state is not None and not isinstance(contact_state, Mapping):
+            raise TypeError("contact_state must be a mapping of foot names to FootLock values")
         state = dict(contact_state or {})
+        foot_names = {name for name in ("left_foot", "right_foot") if name in self.rig.bones}
+        if set(state) - foot_names:
+            raise ValueError("contact state contains unknown foot bones")
+        if any(not isinstance(value, FootLock) for value in state.values()):
+            raise ValueError("contact state values must be FootLock instances")
         contacts = {}
         channels = {}
         for event in events:
