@@ -1,6 +1,7 @@
 """Sequential deterministic performance playback with explicit secondary state."""
 from dataclasses import dataclass, replace
 from copy import deepcopy
+from bisect import bisect_right
 from math import isfinite
 from .motion_controller import MotionController
 from .secondary import Spring,lock_foot,FootLock
@@ -8,6 +9,45 @@ from .render_cache import RenderCache
 from .secondary_rig import SecondaryRig
 from .contact_rig import ContactRig,gait_contacts
 from .actor_ik import sample_ik_targets, bone_attachment
+
+
+def _sample_viseme(time, cues, blend_window=0.04):
+    """Sample a viseme and softly blend adjacent poses without bridging pauses."""
+    if not cues:
+        return None
+    starts = [cue.get("start", 0.0) for cue in cues]
+    index = bisect_right(starts, time) - 1
+    if index < 0:
+        return None
+
+    # The active cue may be followed by a nearby pose. Blend only across a
+    # short boundary; longer gaps are intentional acoustic silence.
+    current = cues[index]
+    if time < current.get("end", 0.0):
+        previous = current
+        next_index = index + 1
+    elif index + 1 < len(cues):
+        previous = current
+        next_index = index + 1
+    else:
+        return None
+
+    if next_index < len(cues):
+        following = cues[next_index]
+        first_shape = previous.get("shape")
+        second_shape = following.get("shape")
+        gap = float(following.get("start", 0.0)) - float(previous.get("end", 0.0))
+        if (first_shape != second_shape and 0.0 <= gap <= blend_window
+                and first_shape and second_shape):
+            boundary = (float(previous["end"]) + float(following["start"])) / 2.0
+            half = blend_window / 2.0
+            if boundary - half <= time <= boundary + half:
+                amount = (time - (boundary - half)) / blend_window
+                return (first_shape, second_shape, max(0.0, min(1.0, amount)))
+
+    if current.get("start", 0.0) <= time < current.get("end", 0.0):
+        return current.get("shape")
+    return None
 
 @dataclass
 class PlaybackState:
@@ -109,8 +149,7 @@ class PerformancePlayer:
         else:
             parts = self.character.parts
         pose = self.advance(t)
-        viseme = next((cue.get("shape") for cue in self.phonemes
-                       if cue.get("start", 0) <= t < cue.get("end", 0)), None)
+        viseme = _sample_viseme(t, self.phonemes)
         if viseme is not None and hasattr(self.character, "_viseme_parts"):
             return self.character.render(pose, size, quality, safe, expression, viseme)
         return self.cache.scene(parts,pose,size,quality,safe)
