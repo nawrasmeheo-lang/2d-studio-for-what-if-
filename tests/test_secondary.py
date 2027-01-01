@@ -55,4 +55,16 @@ class SecondaryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             lock_foot(FootLock(), (0, 0), float("nan"))
 
+    def test_foot_lock_rejects_invalid_anchor_and_planted_flag(self):
+        with self.assertRaises(ValueError):
+            FootLock((float("inf"), 0), True)
+        with self.assertRaises(ValueError):
+            FootLock((0, 0), 1)
+
+    def test_lock_foot_rejects_invalid_state_and_threshold(self):
+        with self.assertRaises(TypeError):
+            lock_foot(None, (0, 0), 0.8)
+        with self.assertRaises(ValueError):
+            lock_foot(FootLock(), (0, 0), 0.8, threshold=float("nan"))
+
 if __name__=="__main__":unittest.main()
