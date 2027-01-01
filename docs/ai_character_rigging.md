@@ -30,11 +30,22 @@ consistent four-view model sheet, expression sheet, separate transparent body
 layers, facial overlays, and joint landmark coordinates. The prompt explicitly
 states that a flattened sheet is not a rig-ready asset.
 
-**Provider boundary:** this step creates the generation contract and prompt.
-It does not call an image provider by itself. A provider adapter must still
-submit the prompt, retrieve the individual PNG layers, and write the agreed
-`character_manifest.json`. This is intentionally provider-neutral so the
-project is not tied to an asset library or one vendor's API.
+**Automated provider path:** after saving a story plan, the combined
+character/world workflow can create character briefs and submit the view and
+transparent-layer prompts to the selected OpenAI or Gemini image provider:
+
+```bash
+python generate_character_world.py output/story-plan.json output/world --provider openai
+```
+
+The workflow writes `character_manifest.json`, imports each completed package
+through the same importer documented below, and saves a locked character
+roster. It also creates a background image and environment manifest per story
+location. The workflow resumes from valid generated PNGs after interruption.
+The image provider may still fail to produce true transparency or anatomically
+aligned layers; failed transparent-layer validation stops that character
+instead of silently accepting a flattened image. Inspect the resulting
+`quality_report` and rendered poses before production.
 
 ## 2. Package manifest
 
