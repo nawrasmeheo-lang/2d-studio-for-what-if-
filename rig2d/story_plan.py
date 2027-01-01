@@ -103,7 +103,41 @@ def validate_story_plan(plan: Any) -> dict:
             names.setdefault(actor["name"], {"name": actor["name"]})
     plan["characters"] = list(names.values())
     plan["locations"] = sorted(locations)
+
+    # Group the ordered shot beats into practical screenplay chapters.
+    chapter_size = 8
+    chapters = []
+    for offset in range(0, len(scenes), chapter_size):
+        chapter_number = len(chapters) + 1
+        chapter_scenes = scenes[offset:offset + chapter_size]
+        chapter_id = f"chapter-{chapter_number:03d}"
+        for scene in chapter_scenes:
+            scene["chapter_id"] = chapter_id
+            actions = {actor["action"] for actor in scene["characters"]}
+            expressive = any(actor["expression"] != "neutral" for actor in scene["characters"])
+            if actions.intersection({"run", "jump", "attack", "hurt"}):
+                scene["shot_type"] = "action"
+                scene["camera_direction"] = "Dynamic medium-wide framing that keeps the action readable."
+            elif expressive or any(actor["dialogue"] for actor in scene["characters"]):
+                scene["shot_type"] = "close-up"
+                scene["camera_direction"] = "Favor the speaking or reacting character; preserve screen direction."
+            else:
+                scene["shot_type"] = "wide"
+                scene["camera_direction"] = "Establish the location and character positions with a readable wide shot."
+        chapters.append({
+            "id": chapter_id,
+            "title": f"Chapter {chapter_number}",
+            "scene_ids": [scene["id"] for scene in chapter_scenes],
+            "locations": sorted({scene["location"] for scene in chapter_scenes}),
+            "summary": (
+                f"Chapter {chapter_number}: " +
+                ", ".join(sorted({scene["location"] for scene in chapter_scenes})) +
+                f" setting across {len(chapter_scenes)} story beats."
+            ),
+        })
+    plan["chapters"] = chapters
     plan["summary"] = {
+        "chapter_count": len(chapters),
         "scene_count": len(scenes),
         "character_count": len(names),
         "estimated_duration_seconds": round(sum(s["duration_seconds"] for s in scenes), 3),
