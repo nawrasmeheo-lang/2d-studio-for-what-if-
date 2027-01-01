@@ -1,0 +1,57 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from rig2d.core import Bone, Rig, Transform
+from rig2d.motion_controller import MotionController, MotionEvent
+
+
+class ReferenceMotionTests(unittest.TestCase):
+    def setUp(self):
+        names = [
+            ("root", None), ("torso", "root"), ("head", "torso"),
+            ("left_upper_arm", "torso"), ("left_lower_arm", "left_upper_arm"),
+            ("left_hand", "left_lower_arm"), ("right_upper_arm", "torso"),
+            ("right_lower_arm", "right_upper_arm"), ("right_hand", "right_lower_arm"),
+            ("left_upper_leg", "root"), ("left_lower_leg", "left_upper_leg"),
+            ("left_foot", "left_lower_leg"), ("right_upper_leg", "root"),
+            ("right_lower_leg", "right_upper_leg"), ("right_foot", "right_lower_leg"),
+        ]
+        self.rig = Rig([Bone(name, parent, Transform(0, 8 if parent else 0))
+                        for name, parent in names])
+        self.controller = MotionController(self.rig)
+
+    def test_reference_action_vocabulary_changes_distinct_bones(self):
+        actions = ("attack", "hurt", "fall", "get_up", "dodge", "block",
+                   "sit", "talk", "point", "celebrate", "cry", "sneak",
+                   "land", "wave", "look_around")
+        poses = {}
+        for action in actions:
+            event = MotionEvent(0, 1, action)
+            poses[action] = self.controller.sample(.5, (event,))
+        self.assertNotEqual(poses["attack"]["right_upper_arm"].rotation,
+                            poses["idle"]["right_upper_arm"].rotation
+                            if "idle" in poses else 0.0)
+        self.assertNotEqual(poses["fall"]["root"].y, poses["get_up"]["root"].y)
+        self.assertNotEqual(poses["point"]["right_upper_arm"].rotation,
+                            poses["block"]["right_upper_arm"].rotation)
+
+    def test_walk_and_run_keep_signed_travel_and_loop_motion(self):
+        walk = self.controller.sample(.5, (MotionEvent(0, 1, "walk", .8, -100),))
+        run = self.controller.sample(.5, (MotionEvent(0, 1, "run", .8, -100),))
+        self.assertLess(walk["root"].x, 0)
+        self.assertLess(run["root"].x, walk["root"].x)
+        self.assertNotEqual(walk["left_upper_leg"].rotation,
+                            run["left_upper_leg"].rotation)
+
+    def test_invalid_motion_and_non_locomotion_travel_rejected(self):
+        with self.assertRaises(ValueError):
+            MotionEvent(0, 1, "teleport")
+        with self.assertRaises(ValueError):
+            MotionEvent(0, 1, "attack", travel=10)
+
+
+if __name__ == "__main__":
+    unittest.main()
