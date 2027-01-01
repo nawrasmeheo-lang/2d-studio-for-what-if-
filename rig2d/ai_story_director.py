@@ -1,6 +1,8 @@
 """LLM-backed long-form storyboard director with strict shot validation."""
 from __future__ import annotations
 
+import math
+
 from scene_engine import plan_scene
 from .ai_text import generate_json
 
