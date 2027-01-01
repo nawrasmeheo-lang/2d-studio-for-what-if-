@@ -19,6 +19,7 @@ class IKTargetEvent:
     fade_in: float = 0.08
     fade_out: float = 0.08
     priority: int = 0
+    space: str = "rig"
 
     def __post_init__(self):
         values = (self.start, self.end, self.strength, self.fade_in, self.fade_out)
@@ -37,6 +38,8 @@ class IKTargetEvent:
             raise ValueError("IK bend must be -1 or 1")
         if not isinstance(self.priority, int) or isinstance(self.priority, bool):
             raise ValueError("IK priority must be an integer")
+        if self.space not in ("rig", "world"):
+            raise ValueError("IK target space must be rig or world")
 
 
 @dataclass(frozen=True)
