@@ -39,7 +39,7 @@ class Character:
                 if tongue > .08:
                     tw, th = mw*.34, max(1,mh*.24)
                     draw.ellipse((cx-tw/2,cy+mh*.12,cx+tw/2,cy+mh*.12+th), fill=(185,72,91,255))
-            skin = grid_skin(image, self.rig, step=8, threshold=0, max_weights=1)
+            skin = grid_skin(image, self.rig, step=8, threshold=0, limit=1)
             skin.vertices = [Vertex(v.point, (("head", 1.0),)) for v in skin.vertices]
             self._viseme_parts[shape] = Part(image,skin,self.rig,max((part.z for part in self.parts),default=0)+1,True,1.0,"procedural_viseme_"+shape,None,"mouth")
 
