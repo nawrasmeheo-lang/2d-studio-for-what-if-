@@ -29,7 +29,7 @@ class Character:
             draw = ImageDraw.Draw(image)
             mw = max(5, width * .052 * mouth_width)
             mh = max(2, height * (.006 + .030 * opening))
-            if shape == "SIL":
+            if opening <= .025:
                 draw.line((cx-mw*.28,cy,cx+mw*.28,cy),fill=(35,12,20,255),width=max(1,int(height*.002)))
             elif opening > .025:
                 draw.ellipse((cx-mw/2, cy-mh/2, cx+mw/2, cy+mh/2), fill=(35,12,20,255))
