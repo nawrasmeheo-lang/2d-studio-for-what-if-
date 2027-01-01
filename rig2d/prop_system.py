@@ -203,6 +203,12 @@ def resolve_prop_attachments(poses, attachment_points):
     """Move attached props to their actor's resolved world-space hand/socket point."""
     if not isinstance(attachment_points, dict):
         raise TypeError("attachment_points must be a mapping")
+    for name, point in attachment_points.items():
+        if (not isinstance(name, str) or not name
+                or not isinstance(point, (tuple, list)) or len(point) != 2
+                or any(isinstance(v, bool) or not isinstance(v, (int, float)) or not isfinite(v)
+                       for v in point)):
+            raise ValueError("resolved attachment must be a finite 2D point")
     resolved = []
     for pose in poses:
         if pose.attachment is None:
