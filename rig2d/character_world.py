@@ -16,7 +16,7 @@ from PIL import Image
 from .ai_text import generate_json
 from .ai_images import generate_image
 from .character_generation import (CharacterBrief, write_generation_request,
-                                   build_rig_reference_prompt, LAYER_BINDINGS, LAYER_LANDMARK_PAIRS)
+                                   build_rig_reference_prompt, build_visual_style_reference, LAYER_BINDINGS, LAYER_LANDMARK_PAIRS)
 from .character_import import import_character_package
 from .character_identity import create_identity_lock
 from .story_plan import load_story_plan
@@ -113,11 +113,13 @@ def _generate_character(brief_data: dict, root: Path, provider: str, resume: boo
     )
     package = root / "characters" / character_id
     request = write_generation_request(brief, character_id, package)
+    (package / "visual_style_reference.txt").write_text(build_visual_style_reference(), encoding="utf-8")
     identity = (
         f"Character identity: {name}. {brief.description}. Body: {brief.body_type}. "
         f"Costume: {brief.costume}. Palette: {', '.join(brief.palette)}. "
         f"Distinctive traits: {', '.join(brief.distinguishing_features)}. "
         f"Style: {brief.visual_style}. Preserve these exact identity traits.\n"
+        f"Canonical visual appearance guide:\n{build_visual_style_reference()}\n"
         f"Use this exact Rig2D bone and layer contract:\n{build_rig_reference_prompt()}"
     )
     files = {}
