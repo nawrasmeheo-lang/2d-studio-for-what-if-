@@ -5,6 +5,8 @@ from rig2d.specialized_renderer import RenderProfile, SpecializedRenderEngine
 
 class ProRenderAddon:
     def start(self, context):
+        # Preserve the original service contract for existing integrations.
+        context.services["publish"]("render.engine.create", self.create_engine)
         context.services["contribute"](Contribution(
             "render.engine",
             "pro-render.engine",
