@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from rig2d.core import Bone, Rig, Transform
-from rig2d.motion_controller import MotionController, MotionEvent
+from rig2d.motion_controller import MotionController, MotionEvent\nfrom rig2d.secondary import FootLock
 
 
 class ReferenceMotionTests(unittest.TestCase):
@@ -97,6 +97,15 @@ class ReferenceMotionTests(unittest.TestCase):
                 self.assertEqual(state.anchor, contacts[name].anchor if contacts[name].planted
                                  else state.anchor)
         self.assertIn("root", pose2)
+
+    def test_contact_sampling_rejects_malformed_state(self):
+        event = MotionEvent(0, 2, "walk", travel=80)
+        with self.assertRaises(TypeError):
+            self.controller.sample_with_contacts(.4, (event,), contact_state=None if False else [])
+        with self.assertRaises(ValueError):
+            self.controller.sample_with_contacts(.4, (event,), contact_state={"left_foot": "planted"})
+        with self.assertRaises(ValueError):
+            self.controller.sample_with_contacts(.4, (event,), contact_state={"unknown_foot": FootLock()})
 
     def test_contact_sampling_is_deterministic_and_validates_ground(self):
         event = MotionEvent(0, 2, "run", travel=120)
