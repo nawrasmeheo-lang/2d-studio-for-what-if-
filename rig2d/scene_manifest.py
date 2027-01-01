@@ -32,7 +32,7 @@ def load_scene(path):
             frequency=binding.get("frequency",10.), damping=binding.get("damping",.85),
         ) for binding in item.get("chain_bindings",[]))
         actors.append(Actor(item["id"],str(target.relative_to(env_path.parent)),item["anchor"],
-                            item.get("scale",1.),item.get("z",1.),motion,face_events,chain_bindings))
+                            item.get("scale",1.),item.get("z",1.),motion,face_events,chain_bindings,\n                            tuple(item["position"]) if item.get("position") is not None else None))
     keys=tuple(CameraKey(k["time"],tuple(k["center"]),k.get("zoom",1.)) for k in data.get("camera",[]))
     metadata=data.get("metadata",{})
     if not isinstance(metadata,dict): raise ValueError("metadata must be object")
