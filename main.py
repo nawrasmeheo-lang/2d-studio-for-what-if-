@@ -744,20 +744,21 @@ class Editor(QMainWindow):
 
     def ai_plan_story(self):
         story = self.story.toPlainText().strip()
-        env = Path(self.environment.text()).expanduser()
-        character = self.character.text().strip()
-        roster_path = self.character_roster.text().strip()
         provider = self.selected_provider()
         if not story:
             QMessageBox.warning(self, "Missing story", "اكتب القصة أولاً."); return
-        if not env.is_file():
-            QMessageBox.warning(self, "Missing environment", "اختر ملف بيئة JSON صالحاً أولاً."); return
-        if not character:
-            QMessageBox.warning(self, "Missing character", "أدخل مسار ملف الشخصية."); return
+        output, _ = QFileDialog.getSaveFileName(
+            self, "Save story plan", "output/story-plan.json", "Story plan (*.json)")
+        if not output:
+            return
         def work():
-            from rig2d.story_adapter import plan_story
-            outputs = plan_story(story, {"default": str(env)}, character, ai_provider=provider)
-            return "Created scene manifests:\\n" + "\\n".join(map(str, outputs))
+            from rig2d.story_plan import plan_story_only
+            plan = plan_story_only(story, output, provider=provider, resume=True)
+            return json.dumps({
+                "plan": str(Path(output).resolve()),
+                "summary": plan["summary"],
+                "resumed": plan["checkpoint"]["resumed"],
+            }, ensure_ascii=False, indent=2)
         self.run_ai(work)
 
     def ai_image(self):
