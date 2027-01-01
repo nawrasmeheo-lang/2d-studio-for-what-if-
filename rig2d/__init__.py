@@ -2,3 +2,4 @@
 from .core import Transform, Bone, Rig, Vertex, Skin
 
 from .animation_quality import analyze_pose_sequence
+from .facial import facial_pose, blink_amount
