@@ -19,6 +19,12 @@ class VisemeAlignmentTests(unittest.TestCase):
         result = text_to_visemes("مرحبا")
         self.assertEqual(result, ["M", "R", "HH", "B", "AA"])
 
+    def test_arabic_tashkeel_adds_vowels_and_shadda_lengthens_consonants(self):
+        self.assertEqual(
+            text_to_visemes("مُدَرِّس"),
+            ["M", "UW", "D", "AH", "R", "IH", "R", "S"],
+        )
+
     def test_alignment_is_monotonic_and_covers_audio_duration(self):
         events = align_text_to_visemes("Hello world", 2.0, 1.5)
         self.assertGreater(len(events), 3)
