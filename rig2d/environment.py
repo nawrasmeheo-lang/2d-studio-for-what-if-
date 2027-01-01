@@ -81,8 +81,9 @@ class EnvironmentProp:
             values = self.collision
             if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not isfinite(v) for v in values):
                 raise ValueError("invalid collision rectangle")
-            if values[2] <= 0 or values[3] <= 0:
-                raise ValueError("invalid collision rectangle")
+            if (values[0] < 0 or values[1] < 0 or values[2] <= 0 or values[3] <= 0
+                    or values[0] + values[2] > 1 or values[1] + values[3] > 1):
+                raise ValueError("collision must be a normalized rectangle inside the prop bounds")
             object.__setattr__(self, "collision", tuple(float(v) for v in values))
         if not isinstance(self.attachment_points, dict):
             raise ValueError("attachment_points must be an object")
@@ -90,7 +91,10 @@ class EnvironmentProp:
         for name, point in self.attachment_points.items():
             if not isinstance(name, str) or not name.strip():
                 raise ValueError("invalid attachment point name")
-            attachments[name] = _finite_pair(point, "attachment point")
+            normalized = _finite_pair(point, "attachment point")
+            if any(value < 0 or value > 1 for value in normalized):
+                raise ValueError("attachment points must be normalized")
+            attachments[name] = normalized
         object.__setattr__(self, "attachment_points", attachments)
         if not isinstance(self.states, dict):
             raise ValueError("states must be an object")
