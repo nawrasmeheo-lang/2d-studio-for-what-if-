@@ -76,3 +76,9 @@ names, hierarchy, segment count and positive physical parameters before
 playback. Playback uses a canonical 60 Hz simulation state so seeking and
 repeated samples can be reproduced deterministically; use `PerformancePlayer.seek`
 to reset and sample a time from the beginning.
+
+
+Motion performance includes full-body counterposes for jumps, landings and
+get-up recovery: the arms and shoulders now react with the legs and torso,
+and landing applies a controlled vertical squash. Existing action channels
+remain additive and are still sampled deterministically from scene time.
