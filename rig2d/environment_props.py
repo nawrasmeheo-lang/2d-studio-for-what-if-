@@ -325,11 +325,12 @@ SCENE:
                       if layer.get("asset") not in previous_assets]
     retained = [item for item in data.get("props", []) if item.get("id") not in previous_ids]
     data["props"] = retained + generated
-    _atomic_json(manifest_path, data)
     _atomic_json(props_manifest_path, {
         "version": 2, "provider": provider, "context_sha256": context_hash,
         "mode": mode, "props": generated,
     })
     _atomic_json(root / "blueprints.json", {"version": 1, "blueprints": blueprints})
+    # Publish the environment manifest last; it is the runtime source of truth.
+    _atomic_json(manifest_path, data)
     return {"environment": str(manifest_path), "props": generated,
             "blueprints": blueprints, "reused": False}
