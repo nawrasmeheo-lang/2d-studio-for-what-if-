@@ -55,6 +55,9 @@ def resolve_prop_events(shot: dict, environment) -> list[dict]:
     by_name = {prop.name.casefold(): prop for prop in environment.props}
     resolved = []
     width, height = environment.size
+    duration = shot.get("duration")
+    if not isinstance(duration, (int, float)) or duration <= 0:
+        raise ValueError("shot duration is invalid for prop events")
     for raw in raw_events:
         if not isinstance(raw, dict):
             raise ValueError("story prop event must be an object")
@@ -67,13 +70,23 @@ def resolve_prop_events(shot: dict, environment) -> list[dict]:
             raise ValueError("story prop '" + name + "' is not present in the generated environment")
         event = {key: value for key, value in raw.items() if key not in {"prop_name", "prop_id"}}
         event["prop_id"] = prop.id
+        if event.get("end", -1) > duration:
+            raise ValueError("story prop event is outside shot duration")
         if "position" in event:
             point = event["position"]
-            if not isinstance(point, (list, tuple)) or len(point) != 2:
+            if (not isinstance(point, (list, tuple)) or len(point) != 2
+                    or any(not isinstance(value, (int, float)) or isinstance(value, bool)
+                           or not 0 <= value <= 1 for value in point)):
                 raise ValueError("story prop event position must be normalized")
             event["position"] = [round(float(point[0]) * width, 3),
                                  round(float(point[1]) * height, 3)]
-        PropEvent(**event)
+        parsed = PropEvent(**event)
+        requested_state = parsed.state if parsed.action == "set_state" else {
+            "open": "open", "close": "closed", "activate": "active",
+            "deactivate": "inactive", "break": "broken", "repair": "default",
+        }.get(parsed.action)
+        if requested_state is not None and prop.states and requested_state not in prop.states:
+            raise ValueError("story prop '" + name + "' has no visual state: " + requested_state)
         resolved.append(event)
     return resolved
 
