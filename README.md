@@ -292,3 +292,9 @@ skeleton, identity data and a character JSON asset. The original sheet and its
 analysis are retained in the package. This is a reconstruction workflow, not
 automatic pixel-perfect slicing of the flattened reference sheet; joint pivots
 use the rig proportion template until calibrated and reviewed.
+
+ 
+Animation now supports per-event fade-in/fade-out envelopes and optional
+per-actor secondary chains (hair, cloth and accessories) through scene
+manifests. These chains require matching bones in the imported character rig.
+See `docs/unified_scene_production.md` for the manifest contract.
