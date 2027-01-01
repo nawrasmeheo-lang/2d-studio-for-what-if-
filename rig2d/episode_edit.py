@@ -38,10 +38,20 @@ def preflight_episode(manifest_paths):
             for actor in data.get("actors", []):
                 if not _safe_asset(env_path.parent, actor.get("asset")).is_file():
                     raise ValueError("missing actor asset: " + str(actor.get("asset")))
-                for key in ("motion", "face_events", "phonemes"):
+                if actor.get("anchor") not in env.get("anchors", {}):
+                    raise ValueError("actor references missing environment anchor")
+                for key in ("motion", "face_events", "phonemes", "ik_events"):
                     for event in actor.get(key, []):
                         if not 0 <= float(event["start"]) < float(event["end"]) <= duration:
                             raise ValueError(key + " event outside shot duration")
+                for event in actor.get("ik_events", []):
+                    if event.get("space", "rig") not in ("rig", "world"):
+                        raise ValueError("invalid IK target space")
+                    if len(event.get("target", [])) != 2:
+                        raise ValueError("IK event target must be 2D")
+                for name, spec in actor.get("attachment_points", {}).items():
+                    if not isinstance(name, str) or not isinstance(spec, dict) or not spec.get("bone"):
+                        raise ValueError("invalid actor attachment point")
                 for cue in actor.get("phonemes", []):
                     if cue.get("shape") not in {"SIL","AA","AE","AH","AO","AW","AY","B","CH","D","DH","EH","ER","EY","F","G","HH","IH","IY","JH","K","L","M","N","NG","OW","OY","P","R","S","SH","T","TH","UH","UW","V","W","Y","Z","ZH"}:
                         raise ValueError("unknown phoneme/viseme shape")
