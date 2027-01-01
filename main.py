@@ -5,7 +5,7 @@ from PySide6.QtCore import Qt, QTimer, QPointF, QThread, Signal, QObject
 from PySide6.QtGui import QPainter, QPen, QColor, QPixmap, QImage, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout,
     QHBoxLayout, QPushButton, QSlider, QLabel, QFileDialog, QComboBox,
-    QTextEdit, QLineEdit, QMessageBox, QGroupBox, QFormLayout, QSplitter, QScrollArea, QListWidget, QInputDialog)
+    QTextEdit, QLineEdit, QMessageBox, QGroupBox, QFormLayout, QSplitter, QScrollArea, QListWidget, QInputDialog, QTabWidget)
 
 DEFAULT={"head":[0,-100,0],"torso":[0,-70,0],"left_arm":[-12,-65,-35],"right_arm":[12,-65,35],"left_leg":[-10,0,-15],"right_leg":[10,0,15]}
 LENGTH={"torso":70,"left_arm":65,"right_arm":65,"left_leg":85,"right_leg":85}
@@ -298,18 +298,43 @@ class Editor(QMainWindow):
         self.stage.scene_changed.connect(self._mark_dirty)
         self.stage.setMinimumSize(500, 360)
         workspace.addWidget(self.stage)
+        inspector_tabs = QTabWidget()
+        inspector_tabs.setMinimumWidth(330)
+        inspector_tabs.setMaximumWidth(470)
+
+        scene_scroll = QScrollArea()
+        scene_scroll.setWidgetResizable(True)
+        scene_panel = QWidget()
+        scene_layout = QVBoxLayout(scene_panel)
+        scene_layout.setContentsMargins(6, 6, 6, 6)
+        self.build_prop_panel(scene_layout)
+        scene_scroll.setWidget(scene_panel)
+        inspector_tabs.addTab(scene_scroll, "Scene & Rig")
+
         ai_scroll = QScrollArea()
         ai_scroll.setWidgetResizable(True)
-        ai_scroll.setMinimumWidth(330)
-        ai_scroll.setMaximumWidth(440)
         ai_panel = QWidget()
         ai_layout = QVBoxLayout(ai_panel)
-        ai_layout.setContentsMargins(4, 4, 4, 4)
-        self.build_prop_panel(ai_layout)
+        ai_layout.setContentsMargins(6, 6, 6, 6)
         self.build_ai_panel(ai_layout)
-        self.mount_addon_contributions(ai_layout)
         ai_scroll.setWidget(ai_panel)
-        workspace.addWidget(ai_scroll)
+        inspector_tabs.addTab(ai_scroll, "AI & Export")
+
+        addon_scroll = QScrollArea()
+        addon_scroll.setWidgetResizable(True)
+        addon_panel = QWidget()
+        addon_layout = QVBoxLayout(addon_panel)
+        addon_layout.setContentsMargins(6, 6, 6, 6)
+        self.mount_addon_contributions(addon_layout)
+        if addon_layout.count() == 0:
+            empty_addons = QLabel("No addon panels or tools are currently registered.")
+            empty_addons.setWordWrap(True)
+            addon_layout.addWidget(empty_addons)
+        addon_layout.addStretch(1)
+        addon_scroll.setWidget(addon_panel)
+        inspector_tabs.addTab(addon_scroll, "Add-ons")
+
+        workspace.addWidget(inspector_tabs)
         workspace.setStretchFactor(0, 1)
         workspace.setStretchFactor(1, 0)
         workspace.setSizes([1000, 390])
