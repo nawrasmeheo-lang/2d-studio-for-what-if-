@@ -113,6 +113,22 @@ feature-length MP4. Review the generated character layers and motion in actual
 renders before production use. Procedural action silhouettes are a first
 pass, not hand-authored animation or guaranteed physically correct movement.
 
+### Rig2D reference contract for AI character creation
+
+The character generator now embeds a fixed structural reference contract in
+every character request and generated body-part prompt. It defines the exact
+15-bone hierarchy, the 14 PNG layer names, each layer's `bind_bone`, the
+anatomical start/end landmark pair, left/right convention, shared canvas,
+transparent-layer requirements, and overlap rules.
+
+In the desktop AI panel, use **AI: Export Rig2D character reference** to save
+`rig_reference_prompt.txt` and `rig_schema.json`. The automatic character
+generation action uses the same contract internally, so the exported files
+are a readable copy of the exact rig vocabulary supplied to the generator.
+This is a structural prompt/schema reference, not a guarantee that an image
+model will infer pixel-perfect joint coordinates; generated layers and pivots
+still need validation and visual calibration.
+
 ## AI character creation and rigging
 
 Create a character brief and run:
