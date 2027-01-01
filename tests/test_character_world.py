@@ -31,11 +31,13 @@ class CharacterWorldWorkflowTests(unittest.TestCase):
             "distinguishing_features": ["red scarf"], "avoid": ["text", "watermark"],
         }]}
 
+    @patch("rig2d.character_world.generate_environment_props")
     @patch("rig2d.character_world.generate_image")
     @patch("rig2d.character_world.generate_json")
-    def test_generates_importable_character_and_environment_packages(self, briefs, images):
+    def test_generates_importable_character_and_environment_packages(self, briefs, images, props):
         briefs.side_effect = self._mock_briefs
         images.side_effect = self._mock_image
+        props.return_value = {"props": [{"id": "sample"}], "blueprints": []}
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             plan_path = save_story_plan(
@@ -58,12 +60,16 @@ class CharacterWorldWorkflowTests(unittest.TestCase):
                 self.assertTrue((env_path.parent / data["layers"][0]["asset"]).is_file())
             self.assertGreaterEqual(images.call_count, 19)
             self.assertEqual(result["provider"], "openai")
+            self.assertEqual(set(result["environment_props"]), set(result["environments"]))
+            self.assertEqual(props.call_count, len(result["environments"]))
 
+    @patch("rig2d.character_world.generate_environment_props")
     @patch("rig2d.character_world.generate_image")
     @patch("rig2d.character_world.generate_json")
-    def test_resume_skips_valid_generated_pngs_and_cached_briefs(self, briefs, images):
+    def test_resume_skips_valid_generated_pngs_and_cached_briefs(self, briefs, images, props):
         briefs.side_effect = self._mock_briefs
         images.side_effect = self._mock_image
+        props.return_value = {"props": [], "blueprints": []}
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             plan_path = save_story_plan(create_story_plan("A hero waits in the forest."),
