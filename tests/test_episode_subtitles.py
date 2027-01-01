@@ -53,6 +53,37 @@ class EpisodeSubtitleTests(unittest.TestCase):
                 self.assertIn("0:a?", command)
             self.assertEqual(video.read_bytes(), b"video with subtitle track")
 
+    def test_real_ffmpeg_output_contains_selectable_subtitle_stream(self):
+        import json
+        import shutil
+        import subprocess
+        from unittest import skipUnless
+        from produce_story import embed_episode_subtitles
+        if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+            self.skipTest("FFmpeg and FFprobe are required for subtitle mux integration")
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            video = root / "episode.mp4"
+            subtitles = root / "episode.srt"
+            subprocess.run([
+                shutil.which("ffmpeg"), "-y", "-loglevel", "error",
+                "-f", "lavfi", "-i", "color=c=black:s=64x64:d=1",
+                "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
+                "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", str(video)
+            ], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            subtitles.write_text(
+                "1\\n00:00:00,000 --> 00:00:00,900\\nAri: Hello\\n",
+                encoding="utf-8")
+            self.assertTrue(embed_episode_subtitles(video, subtitles))
+            probe = subprocess.run([
+                shutil.which("ffprobe"), "-v", "error", "-show_streams",
+                "-of", "json", str(video)
+            ], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            streams = json.loads(probe.stdout)["streams"]
+            self.assertTrue(any(s.get("codec_type") == "subtitle"
+                                and s.get("codec_name") == "mov_text" for s in streams))
+
     def test_empty_srt_does_not_rewrite_video(self):
         from produce_story import embed_episode_subtitles
         with tempfile.TemporaryDirectory() as folder:
