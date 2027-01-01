@@ -1,6 +1,6 @@
 # Desktop Studio Workspace
 
-The desktop editor keeps the existing stage, rig, timeline, AI tools and export pipeline. The workspace toolbar now supports scene management:
+The desktop editor keeps the existing stage, rig, timeline, AI tools and export pipeline. The right inspector is grouped into **Scene & Rig**, **AI & Export**, and **Add-ons** tabs so the scene tools are not buried beneath the AI workflow. The workspace toolbar now supports scene management:
 
 - **New** adds an empty scene.
 - **Duplicate** copies the selected scene, including keyframes, actor pose keys, props, background color and background image.
