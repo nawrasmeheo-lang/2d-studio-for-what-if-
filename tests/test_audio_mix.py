@@ -1,4 +1,9 @@
 import unittest
+import shutil
+import subprocess
+import tempfile
+import wave
+from pathlib import Path
 from unittest.mock import patch
 from audio_engine import mix_audio
 
@@ -22,5 +27,19 @@ class AudioMixTests(unittest.TestCase):
         self.assertNotIn("sidechaincompress", graph)
     def test_invalid_effect_volume_is_rejected(self):
         with self.assertRaises(ValueError): mix_audio("out.wav", 5, effects=[("impact.wav", 1, 5)])
+    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is required for mixer integration")
+    def test_ffmpeg_renders_dialogue_effects_and_ducked_music(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            for name,duration,freq in (("voice.wav",1,440),("music.wav",3,110),("impact.wav",.25,880)):
+                subprocess.run(["ffmpeg","-y","-loglevel","error","-f","lavfi","-i",
+                                f"sine=frequency={freq}:duration={duration}","-ar","44100",
+                                "-ac","2",str(root/name)],check=True)
+            output=root/"mix.wav"
+            mix_audio(output,2.5,[(root/"voice.wav",.4)],root/"music.wav",
+                      [(root/"impact.wav",1.2,.5)])
+            with wave.open(str(output),"rb") as result:
+                self.assertAlmostEqual(result.getnframes()/result.getframerate(),2.5,delta=.03)
+                self.assertEqual(result.getnchannels(),2)
 
 if __name__=="__main__": unittest.main()
