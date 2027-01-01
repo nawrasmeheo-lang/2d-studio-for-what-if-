@@ -67,6 +67,18 @@ class ReferenceMotionTests(unittest.TestCase):
         self.assertLess(event.weight(2.98), event.weight(2.7))
         self.assertAlmostEqual(event.weight(2.), 1., places=7)
 
+    def test_attack_has_anticipation_strike_and_follow_through(self):
+        event = MotionEvent(0, 1, "attack", fade_in=.02, fade_out=.02)
+        windup = self.controller.sample(.12, (event,))
+        strike = self.controller.sample(.48, (event,))
+        follow = self.controller.sample(.88, (event,))
+        self.assertGreater(windup["torso"].rotation, strike["torso"].rotation)
+        self.assertGreater(follow["torso"].rotation, strike["torso"].rotation)
+        self.assertNotEqual(windup["right_upper_arm"].rotation,
+                            strike["right_upper_arm"].rotation)
+        self.assertNotEqual(follow["right_lower_arm"].rotation,
+                            strike["right_lower_arm"].rotation)
+
     def test_motion_fade_curves_are_configurable(self):
         smooth = MotionEvent(0, 2, "talk", fade_in=.5, fade_out=.5,
                              fade_curve="smoothstep")
