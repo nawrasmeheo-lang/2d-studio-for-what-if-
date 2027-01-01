@@ -179,6 +179,62 @@ def _record_cached_shot(shot, manifest, fps, viewport, quality):
     temporary.write_text(json.dumps(payload), encoding="utf-8")
     temporary.replace(marker)
 
+def assemble_episode_video(shot_paths, edit_plan, output, fps, viewport):
+    """Assemble shots with planned hard cuts, crossfades and dip-to-black transitions."""
+    shot_paths = [Path(path) for path in shot_paths]
+    output = Path(output)
+    if not shot_paths:
+        raise ValueError("at least one shot is required")
+    if len(shot_paths) == 1:
+        shutil.copy2(shot_paths[0], output)
+        return output
+    timeline = edit_plan.get("timeline", [])
+    if len(timeline) != len(shot_paths):
+        raise ValueError("edit plan does not match shot count")
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError("FFmpeg is required to assemble multiple shots")
+    filters = []
+    for index in range(len(shot_paths)):
+        filters.append(
+            f"[{index}:v]settb=AVTB,setpts=PTS-STARTPTS,fps={fps},"
+            f"scale={viewport[0]}:{viewport[1]},format=yuv420p[v{index}]"
+        )
+    current = "v0"
+    current_duration = float(timeline[0]["source_out"])
+    for index in range(1, len(shot_paths)):
+        item = timeline[index]
+        transition = item["transition_in"]
+        duration = min(float(transition["duration"]),
+                       max(0.0, current_duration-0.01),
+                       max(0.0, float(item["source_out"])-0.01))
+        label = f"episode{index}"
+        if duration > 0 and transition["type"] in ("crossfade", "dip_to_black"):
+            name = "fadeblack" if transition["type"] == "dip_to_black" else "fade"
+            offset = max(0.0, current_duration-duration)
+            filters.append(
+                f"[{current}][v{index}]xfade=transition={name}:"
+                f"duration={duration:.4f}:offset={offset:.4f}[{label}]"
+            )
+            current_duration += float(item["source_out"])-duration
+        else:
+            filters.append(f"[{current}][v{index}]concat=n=2:v=1:a=0[{label}]")
+            current_duration += float(item["source_out"])
+        current = label
+    command = [ffmpeg, "-y"]
+    for shot in shot_paths:
+        command.extend(["-i", str(shot)])
+    command.extend([
+        "-filter_complex", ";".join(filters), "-map", f"[{current}]", "-an",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+        "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(output),
+    ])
+    subprocess.run(command, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if not output.is_file() or output.stat().st_size <= 0:
+        raise RuntimeError("FFmpeg did not produce the assembled episode")
+    return output
+
+
 def produce_story(story_path, environment, character, output, fps=24,
                   viewport=(1280, 720), quality=2, seconds_per_scene=4.0,
                   ai_provider=None, narration=None, target_duration_seconds=None, character_assets=None, tts_provider='both', resume=True):
@@ -236,55 +292,15 @@ def produce_story(story_path, environment, character, output, fps=24,
             partial.replace(shot)
             _record_cached_shot(shot, manifest, fps, viewport, quality)
         shot_paths.append(shot)
-    if len(shot_paths) == 1:
-        shutil.copy2(shot_paths[0], output)
-    else:
-        ffmpeg = shutil.which("ffmpeg")
-        if not ffmpeg:
-            raise RuntimeError("FFmpeg is required to assemble multiple shots")
-        filters = []
-        for index in range(len(shot_paths)):
-            filters.append(
-                f"[{index}:v]settb=AVTB,setpts=PTS-STARTPTS,fps={fps},"
-                f"scale={viewport[0]}:{viewport[1]},format=yuv420p[v{index}]"
-            )
-        current = "v0"
-        current_duration = float(timeline[Path(manifests[0]).name]["source_out"])
-        for index in range(1, len(shot_paths)):
-            item = timeline[Path(manifests[index]).name]
-            transition = item["transition_in"]
-            duration = min(float(transition["duration"]),
-                           max(0.0, current_duration-0.01),
-                           max(0.0, float(item["source_out"])-0.01))
-            label = f"episode{index}"
-            if duration > 0 and transition["type"] in ("crossfade", "dip_to_black"):
-                name = "fadeblack" if transition["type"] == "dip_to_black" else "fade"
-                offset = max(0.0, current_duration-duration)
-                filters.append(
-                    f"[{current}][v{index}]xfade=transition={name}:"
-                    f"duration={duration:.4f}:offset={offset:.4f}[{label}]"
-                )
-                current_duration += float(item["source_out"])-duration
-            else:
-                filters.append(f"[{current}][v{index}]concat=n=2:v=1:a=0[{label}]")
-                current_duration += float(item["source_out"])
-            current = label
-        command = [ffmpeg, "-y"]
-        for shot in shot_paths:
-            command.extend(["-i", str(shot)])
-        command.extend([
-            "-filter_complex", ";".join(filters), "-map", f"[{current}]", "-an",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
-            "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(output),
-        ])
-        subprocess.run(command, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    assemble_episode_video(shot_paths, edit_plan, output, fps, viewport)
     audio_tracks = list(dialogue_tracks)
     music_path = output.with_name(output.stem + ".music.wav")
     mood = "calm"
     if manifests:
         first_data = json.loads(Path(manifests[0]).read_text(encoding="utf-8"))
         mood = first_data.get("metadata", {}).get("mood", "calm")
-    generate_music(shot_offset, music_path, mood)
+    episode_duration = float(edit_plan["duration"])
+    generate_music(episode_duration, music_path, mood)
     if narration:
         narration_path = Path(narration).resolve()
         if not narration_path.is_file():
@@ -292,11 +308,11 @@ def produce_story(story_path, environment, character, output, fps=24,
         audio_tracks.append((narration_path, 0.0))
     if audio_tracks or effect_tracks or music_path.is_file():
         muxed = output.with_name(output.stem + ".with-audio" + output.suffix)
-        mux_audio_track(output, muxed, shot_offset, audio_tracks,
+        mux_audio_track(output, muxed, episode_duration, audio_tracks,
                         music=music_path, effects=effect_tracks,
                         music_volume=.12, duck_music=True)
         muxed.replace(output)
-    actual_duration = float(edit_plan["duration"])
+    actual_duration = episode_duration
     subtitles_path = write_episode_subtitles(
         manifests, output.with_suffix(".srt"), edit_plan=edit_plan
     )
