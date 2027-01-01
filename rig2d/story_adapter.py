@@ -133,7 +133,9 @@ def plan_story(
             identities[actor_name] = identity
             actor_rel = _safe_relative(root, identity["asset"])
             action = actor["action"]
-            motion_name = _ACTION_MOTION.get(action, "idle")
+            if action not in _ACTION_MOTION:
+                raise ValueError(f"unsupported action for {actor_name}: {action}")
+            motion_name = _ACTION_MOTION[action]
             start_x, end_x = actor["start"][0], actor["end"][0]
             desired = (actor["start"][0] * env.size[0], actor["start"][1] * env.size[1])
             actor_anchor = min(env.anchors, key=lambda key: (
