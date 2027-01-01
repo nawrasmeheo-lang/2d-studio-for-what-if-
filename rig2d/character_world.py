@@ -119,8 +119,8 @@ def _generate_character(brief_data: dict, root: Path, provider: str, resume: boo
         f"Costume: {brief.costume}. Palette: {', '.join(brief.palette)}. "
         f"Distinctive traits: {', '.join(brief.distinguishing_features)}. "
         f"Style: {brief.visual_style}. Preserve these exact identity traits.\n"
-        f"Canonical visual appearance guide:\n{build_visual_style_reference()}\n"
-        f"Use this exact Rig2D bone and layer contract:\n{build_rig_reference_prompt()}"
+        f"Canonical visual appearance guide:\n{build_visual_style_reference(brief.visual_style)}\n"
+        f"Use this exact Rig2D bone and layer contract:\n{build_rig_reference_prompt(brief.canvas, brief.visual_style)}"
     )
     files = {}
     for view in ("front", "three_quarter", "side", "back"):
