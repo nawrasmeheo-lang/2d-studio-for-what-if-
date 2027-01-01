@@ -35,7 +35,8 @@ The scene manifest carries IK events and named attachment points. `produce_scene
 - `rig2d.cinematic_director.plan_camera_keys` derives three camera keys from actor staging, shot framing, mood and camera direction. Close shots favor the actor with dialogue; group shots retain the group.
 - `rig2d.continuity.validate_story_continuity` checks that named characters retain the same asset and reports large normalized staging jumps; it also records final prop states.
 - `rig2d.episode_edit.preflight_episode` checks scene/environment/actor/prop asset paths and event/camera timing before rendering.
-- `rig2d.episode_edit.build_episode_edit` creates an episode timeline, transition suggestions, pacing labels and dialogue cues.
+- `rig2d.episode_edit.build_episode_edit` creates an episode timeline, transition timing, pacing labels and dialogue cues.
+- `produce_story.py` applies hard cuts, FFmpeg crossfades and dip-to-black transitions, and offsets dialogue, effects, music and subtitles against the overlapping edit timeline.
 
 The story adapter now automatically writes these sidecars beside generated scene manifests:
 
@@ -56,4 +57,4 @@ The world-to-scene adapter also carries generated prop assets and visual state a
 
 ## Generated sidecars
 
-The story adapter writes a continuity report, edit plan and quality report next to its scene manifests. The edit plan currently records transition suggestions, pacing and dialogue timing; it does not yet render FFmpeg crossfade/dip-to-black transitions as composited video effects. The MP4 export still uses the existing shot assembly path.
+The story adapter writes a continuity report, edit plan and quality report next to its scene manifests. The edit plan is applied by the FFmpeg episode assembler. Crossfade and dip-to-black overlaps reduce the final runtime and the dialogue, effects, music and subtitle timelines are offset against the same edit map.
