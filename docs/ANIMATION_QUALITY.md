@@ -30,3 +30,32 @@ GitHub Actions workflow.
 These checks validate timing mathematics and deterministic sampling. They do
 not replace visual review of rendered acting, foot contact, character identity,
 or shot composition.
+
+## Character performance and foot contact
+
+MotionEvent uses a hold envelope rather than a sine pulse: the requested
+action eases in, remains readable through its active interval, and eases out.
+fade_in and fade_out are independent seconds-based controls. A zero fade
+makes that edge immediate.
+
+MotionController.sample_with_contacts(...) adds a contact-aware locomotion
+path and returns (pose, contact_state). Supply ground_y in rig/world units.
+For chronological playback, pass the returned contact state into the next
+frame to preserve each planted foot anchor. If no state is supplied, sampling
+remains deterministic for that time but starts a fresh contact solution. The
+sampler uses FootLock hysteresis and corrects the root from planted-foot
+anchors; it is an approximate 2D constraint, not a full leg IK solver. It
+works best with a top-level root bone and left_foot / right_foot bones.
+
+## Secondary motion and camera
+
+Secondary chains retain fixed segment lengths and subdivide larger time steps
+to avoid unstable spring integration. Camera keyframes share the same easing
+library as body clips; select ease_in_out for deliberate cinematic reframing
+or smootherstep for soft starts and stops. Keep smoothstep for compatibility.
+
+Automated contact and spring tests cover deterministic sampling, contact
+hysteresis, ground validation, finite large-step behavior, and fixed chain
+lengths. These structural checks do not replace rendered review at the target
+frame rate for foot sliding, silhouette readability, secondary motion, and
+camera composition.
