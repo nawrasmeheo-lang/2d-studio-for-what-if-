@@ -7,6 +7,7 @@ from .ai_text import generate_json
 _ALLOWED_PLACES = {"throne", "forest", "city", "dark"}
 _ALLOWED_ACTIONS = {"idle", "run", "walk", "jump", "attack", "hurt", "sit", "fall", "get_up", "dodge", "block", "talk", "point", "celebrate", "cry", "sneak", "land", "wave", "look_around"}
 _ALLOWED_EXPRESSIONS = {"neutral", "happy", "sad", "angry", "surprised", "scared"}
+_ALLOWED_PROP_ACTIONS = {"move", "rotate", "scale", "set_state", "show", "hide", "attach", "detach", "pickup", "drop", "use", "open", "close", "activate", "deactivate", "break", "repair"}
 MAX_SHOTS_PER_REQUEST = 20
 
 
@@ -47,7 +48,7 @@ Each shot must contain background (throne, forest, city, dark), mood
 Each actor: name (stable character name), action (idle/run/walk/jump/attack/hurt/sit/fall/get_up/dodge/block/talk/point/celebrate/cry/sneak/land/wave/look_around),
 expression (neutral/happy/sad/angry/surprised/scared), start=[x,y], end=[x,y]
 with normalized coordinates 0..1, speech=[] or [start,end,level] arrays,
-and dialogue=[] or objects with text, start, and end keys. Dialogue text must be natural spoken lines;
+and dialogue=[] or objects with text, start, and end keys. Dialogue text must be natural spoken lines;\nEach shot may also include prop_events=[] or a list of objects with prop_name, action, start, end, and optional position, rotation, scale, state, attachment. Describe only story-relevant prop actions (pick up a named tool, open a door, place a building part). prop_name must be a clear common object name. position is normalized [x,y] in 0..1. For pickup/attach include attachment such as hero.right_hand; for move/drop include position; for rotate include rotation; for scale include scale; for set_state include state.
 start/end must be within 0..{seconds}. Speech levels must be within 0..1.
 
 CONTINUITY FROM PREVIOUS SHOTS:
@@ -119,7 +120,52 @@ Output JSON only. No markdown or commentary."""
                 safe_actors.append({"name": name, "action": action, "expression": expression,
                                     "start": tuple(start), "end": tuple(end),
                                     "speech": speech, "dialogue": safe_dialogue})
-            scenes.append(plan_scene(background, seconds, safe_actors, mood))
+            raw_prop_events = shot.get("prop_events", [])
+            if not isinstance(raw_prop_events, list) or len(raw_prop_events) > 24:
+                raise ValueError(f"AI prop events in shot {index} must be an array of at most 24 items")
+            safe_prop_events = []
+            for event in raw_prop_events:
+                if not isinstance(event, dict):
+                    raise ValueError(f"AI prop event in shot {index} must be an object")
+                prop_name, prop_action = event.get("prop_name"), event.get("action")
+                start, end = event.get("start"), event.get("end")
+                if not isinstance(prop_name, str) or not prop_name.strip() or len(prop_name) > 64:
+                    raise ValueError(f"AI prop event in shot {index} needs a prop_name")
+                if prop_action not in _ALLOWED_PROP_ACTIONS:
+                    raise ValueError(f"AI prop event in shot {index} has an unsupported action")
+                if (not isinstance(start, (int, float)) or isinstance(start, bool)
+                    or not isinstance(end, (int, float)) or isinstance(end, bool)
+                    or not 0 <= start <= end <= seconds):
+                    raise ValueError(f"AI prop event timing in shot {index} is invalid")
+                safe_event = {"prop_name": prop_name.strip(), "action": prop_action,
+                              "start": float(start), "end": float(end)}
+                position = event.get("position")
+                if position is not None:
+                    if (not isinstance(position, list) or len(position) != 2
+                        or any(not isinstance(v, (int, float)) or isinstance(v, bool) or not 0 <= v <= 1 for v in position)):
+                        raise ValueError(f"AI prop event position in shot {index} must be normalized")
+                    safe_event["position"] = [float(position[0]), float(position[1])]
+                for field in ("rotation", "scale"):
+                    if field in event:
+                        value = event[field]
+                        if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value) or (field == "scale" and value <= 0):
+                            raise ValueError(f"AI prop event {field} in shot {index} is invalid")
+                        safe_event[field] = float(value)
+                for field in ("state", "attachment"):
+                    if field in event:
+                        value = event[field]
+                        if not isinstance(value, str) or not value.strip():
+                            raise ValueError(f"AI prop event {field} in shot {index} is invalid")
+                        safe_event[field] = value.strip()
+                required = {"move": "position", "drop": "position", "rotate": "rotation",
+                            "scale": "scale", "set_state": "state",
+                            "pickup": "attachment", "attach": "attachment"}
+                if prop_action in required and required[prop_action] not in safe_event:
+                    raise ValueError(f"AI prop event {prop_action} in shot {index} is missing {required[prop_action]}")
+                safe_prop_events.append(safe_event)
+            planned = plan_scene(background, seconds, safe_actors, mood)
+            planned["prop_events"] = safe_prop_events
+            scenes.append(planned)
             batch_summaries.append(f"shot {index}: {background}, {mood}, " +
                                    ", ".join(a["name"] + ":" + a["action"] + "/" + a["expression"] for a in safe_actors))
         continuity = "Already established; continue after these events without restarting:\\n" + "\\n".join(batch_summaries[-8:])
