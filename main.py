@@ -51,12 +51,14 @@ class Stage(QWidget):
 
     def add_image_prop(self, path):
         self.objects.append({'kind': 'image', 'path': path, 'x': self.width() / 2, 'y': self.height() / 2 + 90, 'scale': 1.0, 'rotation': 0})
+        self.scene_changed.emit()
         self.selected_prop = len(self.objects) - 1
         self.prop_selected.emit(self.selected_prop)
         self.update()
 
     def add_prop(self, kind):
         self.objects.append({'kind': kind, 'x': self.width() / 2, 'y': self.height() / 2 + 90, 'scale': 1.0, 'rotation': 0})
+        self.scene_changed.emit()
         self.selected_prop = len(self.objects) - 1
         self.prop_selected.emit(self.selected_prop)
         self.update()
@@ -171,6 +173,7 @@ class Stage(QWidget):
             pos = event.position() - self.drag_offset
             obj['x'], obj['y'] = pos.x(), pos.y()
             self.update()
+            self.scene_changed.emit()
         elif self.drag:
             delta = event.position() - self.origin(self.drag)
             self.pose[self.drag][2] = math.degrees(math.atan2(delta.x(), delta.y()))
@@ -353,6 +356,154 @@ class Editor(QMainWindow):
         layout.addWidget(timeline)
         self.statusBar().showMessage("Ready — select a scene or start animating")
     
+
+    def _scene_state_maps(self):
+        return {
+            "keys": self.scene_keys,
+            "poses": self.scene_poses,
+            "objects": self.scene_objects,
+            "backgrounds": self.scene_backgrounds,
+            "background_images": self.scene_background_images,
+            "actor_poses": self.scene_actor_poses,
+        }
+
+    def _store_active_scene(self):
+        scene_id = str(self.active_scene)
+        self.scene_keys[scene_id] = self.keys
+        self.scene_poses[scene_id] = {k: list(v) for k, v in self.stage.pose.items()}
+        self.scene_objects[scene_id] = [dict(obj) for obj in self.stage.objects]
+        self.scene_backgrounds[scene_id] = self.stage.background
+        self.scene_background_images[scene_id] = self.stage.background_image
+        if self.stage.actor is not None:
+            self.scene_actor_poses.setdefault(scene_id, {})[self.slider.value()] = {
+                k: list(v) for k, v in self.stage.actor_pose.items()
+            }
+
+    def _load_scene_state(self, index):
+        self.active_scene = index
+        scene_id = str(index)
+        self.keys = self.scene_keys.get(scene_id, {})
+        self.stage.pose = {k: list(v) for k, v in self.scene_poses.get(scene_id, DEFAULT).items()}
+        self.stage.objects = [dict(obj) for obj in self.scene_objects.get(scene_id, [])]
+        self.stage.background = self.scene_backgrounds.get(scene_id, "#263448")
+        self.stage.background_image = self.scene_background_images.get(scene_id, "")
+        actor_keys = self.scene_actor_poses.get(scene_id, {})
+        self.stage.actor_pose = {k: list(v) for k, v in actor_keys.get(0, {}).items()} if actor_keys else {}
+        self.stage.selected_prop = -1
+        self.sync_prop_controls(-1)
+        if hasattr(self, "background_choice"):
+            bg_index = self.background_choice.findData(self.stage.background)
+            self.background_choice.blockSignals(True)
+            self.background_choice.setCurrentIndex(max(0, bg_index))
+            self.background_choice.blockSignals(False)
+        self.stage.update()
+        self.slider.setValue(0)
+        self.seek(0)
+        self._refresh_timeline_tracks()
+
+    def _rebuild_scene_selector(self, active_index):
+        self.scene_select.blockSignals(True)
+        self.scene_select.clear()
+        self.scene_select.addItems(list(self.scene_catalog.names))
+        self.scene_select.setCurrentIndex(active_index)
+        self.scene_select.blockSignals(False)
+
+    def add_scene(self):
+        self._store_active_scene()
+        index = self.scene_catalog.add()
+        self._rebuild_scene_selector(index)
+        self._load_scene_state(index)
+        self._mark_dirty()
+        self.statusBar().showMessage("New scene added", 2500)
+
+    def duplicate_scene(self):
+        self._store_active_scene()
+        index = self.scene_catalog.duplicate(self.active_scene, self._scene_state_maps())
+        self._rebuild_scene_selector(index)
+        self._load_scene_state(index)
+        self._mark_dirty()
+        self.statusBar().showMessage("Scene duplicated with its animation and props", 3000)
+
+    def rename_scene(self):
+        index = self.active_scene
+        name, accepted = QInputDialog.getText(self, "Rename scene", "Scene name:", text=self.scene_catalog.names[index])
+        if not accepted:
+            return
+        try:
+            clean_name = self.scene_catalog.rename(index, name)
+        except (TypeError, ValueError, IndexError) as exc:
+            QMessageBox.warning(self, "Invalid scene name", str(exc))
+            return
+        self._rebuild_scene_selector(index)
+        self._mark_dirty()
+        self.statusBar().showMessage("Scene renamed to " + clean_name, 2500)
+
+    def delete_scene(self):
+        if len(self.scene_catalog.names) == 1:
+            QMessageBox.warning(self, "Cannot delete scene", "A project must contain at least one scene.")
+            return
+        answer = QMessageBox.question(
+            self, "Delete scene",
+            "Delete '" + self.scene_catalog.names[self.active_scene] + "' and its contents?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self._store_active_scene()
+        self.scene_catalog.remove(self.active_scene, self._scene_state_maps())
+        target = min(self.active_scene, len(self.scene_catalog.names) - 1)
+        self._rebuild_scene_selector(target)
+        self._load_scene_state(target)
+        self._mark_dirty()
+        self.statusBar().showMessage("Scene deleted", 2500)
+
+    def _mark_dirty(self, *_):
+        if self._loading_project:
+            return
+        self.is_dirty = True
+        self._update_window_title()
+
+    def _update_window_title(self):
+        project_name = Path(self.project_path).name if self.project_path else "Untitled"
+        marker = " •" if self.is_dirty else ""
+        self.setWindowTitle(f"What If Studio — {project_name}{marker}")
+        if hasattr(self, "save_state"):
+            state = "UNSAVED CHANGES" if self.is_dirty else ("PROJECT SAVED" if self.project_path else "WORKSPACE READY")
+            self.save_state.setText("●  " + state)
+
+    def _on_pose_changed(self):
+        self.sync_rig_controls()
+        self._mark_dirty()
+
+    def _install_shortcuts(self):
+        shortcuts = (
+            ("Ctrl+S", self.save),
+            ("Ctrl+Shift+S", lambda: self.save(save_as=True)),
+            ("Ctrl+O", self.load),
+            ("K", self.key),
+            ("Space", self.play),
+            ("Delete", self.delete_selected_prop),
+        )
+        self._shortcuts = []
+        for sequence, callback in shortcuts:
+            shortcut = QShortcut(QKeySequence(sequence), self)
+            shortcut.activated.connect(callback)
+            self._shortcuts.append(shortcut)
+
+    def _confirm_discard_changes(self):
+        if not self.is_dirty:
+            return True
+        answer = QMessageBox.question(
+            self, "Unsaved changes",
+            "Save changes to the current project before continuing?",
+            QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Save,
+        )
+        if answer == QMessageBox.StandardButton.Save:
+            return bool(self.save())
+        return answer == QMessageBox.StandardButton.Discard
+
     def set_stage_tool(self, tool):
         self.stage.tool = tool
         self.statusBar().showMessage('Tool: ' + tool.title(), 2500)
@@ -365,26 +516,10 @@ class Editor(QMainWindow):
             "Canvas: 1920 × 1080\\nFrame rate: 24 FPS\\nAI providers: OpenAI / Gemini\\nAPI keys are read from environment variables.")
 
     def change_scene(self, index):
-        self.scene_keys[str(self.active_scene)] = self.keys
-        self.scene_poses[str(self.active_scene)] = {k: list(v) for k, v in self.stage.pose.items()}
-        self.scene_objects[str(self.active_scene)] = [dict(obj) for obj in self.stage.objects]
-        self.scene_backgrounds[str(self.active_scene)] = self.stage.background
-        self.scene_background_images[str(self.active_scene)] = self.stage.background_image
-        if self.stage.actor is not None:
-            self.scene_actor_poses.setdefault(str(self.active_scene), {})[self.slider.value()] = {k: list(v) for k, v in self.stage.actor_pose.items()}
-        self.active_scene = index
-        self.keys = self.scene_keys.get(str(index), {})
-        self.stage.pose = {k: list(v) for k, v in self.scene_poses.get(str(index), DEFAULT).items()}
-        self.stage.objects = [dict(obj) for obj in self.scene_objects.get(str(index), [])]
-        self.stage.background = self.scene_backgrounds.get(str(index), '#263448')
-        self.stage.background_image = self.scene_background_images.get(str(index), '')
-        target_actor_keys = self.scene_actor_poses.get(str(index), {})
-        self.stage.actor_pose = {k: list(v) for k, v in target_actor_keys.get(0, {}).items()} if target_actor_keys else {}
-        self.stage.selected_prop = -1
-        self.sync_prop_controls(-1) if hasattr(self, 'prop_list') else None
-        self.stage.update()
-        self.slider.setValue(0)
-        self.seek(0)
+        if not 0 <= index < len(self.scene_catalog.names):
+            return
+        self._store_active_scene()
+        self._load_scene_state(index)
         self.statusBar().showMessage(f"Scene {index + 1} selected", 2500)
 
     def add_timeline_track(self):
