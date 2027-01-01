@@ -212,15 +212,42 @@ def _generate_environment(location: str, scenes: list[dict], root: Path,
                         resume=resume, size="1536x1024")
     with Image.open(image_path) as image:
         environment_size = list(image.size)
-    manifest = {
-        "version": 1, "size": environment_size,
-        "layers": [{"asset": "background.png", "depth": 1.0}],
-        "anchors": {
-            "center": [960.0, 820.0], "left": [480.0, 820.0],
-            "right": [1440.0, 820.0],
-        },
-    }
     path = folder / "environment.json"
+    existing = {}
+    if path.is_file():
+        try:
+            candidate = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(candidate, dict) and candidate.get("version") == 1:
+                existing = candidate
+        except (OSError, ValueError, TypeError):
+            existing = {}
+    layers = existing.get("layers", [])
+    if not isinstance(layers, list):
+        layers = []
+    background_layer = next(
+        (dict(layer) for layer in layers
+         if isinstance(layer, dict) and layer.get("asset") == "background.png"),
+        {"asset": "background.png", "depth": 1.0},
+    )
+    preserved_layers = [
+        layer for layer in layers
+        if isinstance(layer, dict) and layer.get("asset") != "background.png"
+    ]
+    anchors = existing.get("anchors")
+    if not isinstance(anchors, dict) or not anchors:
+        anchors = {
+            "center": [environment_size[0] / 2, environment_size[1] * 0.8],
+            "left": [environment_size[0] * 0.25, environment_size[1] * 0.8],
+            "right": [environment_size[0] * 0.75, environment_size[1] * 0.8],
+        }
+    manifest = dict(existing)
+    manifest.update({
+        "version": 1, "size": environment_size,
+        "layers": [background_layer] + preserved_layers,
+        "anchors": anchors,
+    })
+    if not isinstance(manifest.get("props", []), list):
+        manifest["props"] = []
     path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     return path
 
