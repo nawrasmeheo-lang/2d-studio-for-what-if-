@@ -125,17 +125,24 @@ class MotionController:
         look = channels.get("look_around", 0.)
 
         # Strong readable silhouette beats based on the reference action sheet.
-        rotate("torso", run*.12 + jump*.08 - sneak*.18 + sit*.55)
-        rotate("head", look*.28 + hurt*-.22 + cry*.18)
-        rotate("left_upper_arm", block*-.95 + celebrate*-.75 + cry*.65)
+        # Anticipation, recoil and follow-through keep the full silhouette readable.
+        rotate("torso", run*.12 + jump*.08 - sneak*.18 + sit*.55
+               + dodge*.28 - fall*.5 + get_up*-.42 + land*-.12)
+        rotate("head", look*(.28 + .06*sin(t*3.7)) + hurt*-.22 + cry*.18
+               + jump*-.08 + land*.1)
+        rotate("left_upper_arm", block*-.95 + celebrate*-.75 + cry*.65
+               + jump*-.72 + land*.32 + get_up*.95 + fall*.4)
         rotate("right_upper_arm", attack*-1.45 + block*.95 + point*-1.05
-               + wave*(.9 + .25*sin(t*10)) + celebrate*.85)
-        rotate("right_lower_arm", attack*-.7 + block*-.45 + point*.25 + wave*.45)
-        rotate("left_lower_arm", block*.65 + celebrate*-.35 + cry*.35)
+               + wave*(.9 + .25*sin(t*10)) + celebrate*.85
+               + jump*.72 + land*-.32 + get_up*-.95 + fall*-.4)
+        rotate("right_lower_arm", attack*-.7 + block*-.45 + point*.25 + wave*.45
+               + jump*-.35 + land*.2 + get_up*-.65 + hurt*.5)
+        rotate("left_lower_arm", block*.65 + celebrate*-.35 + cry*.35
+               + jump*.35 + land*-.2 + get_up*.65 + hurt*-.5)
         rotate("left_upper_leg", dodge*.65 + fall*.45 + sit*-.7 + get_up*.3)
         rotate("right_upper_leg", dodge*-.65 + fall*.45 + sit*.7 + get_up*-.3)
-        rotate("left_lower_leg", fall*.9 + sit*.85 + get_up*-.5)
-        rotate("right_lower_leg", fall*.9 + sit*-.85 + get_up*-.5)
+        rotate("left_lower_leg", fall*.9 + sit*.85 + get_up*-.5 + land*.55)
+        rotate("right_lower_leg", fall*.9 + sit*-.85 + get_up*-.5 + land*.55)
         rotate("left_foot", land*-.22)
         rotate("right_foot", land*-.22)
 
@@ -145,7 +152,7 @@ class MotionController:
               dy=-abs(sin(phase))*speed*2 - jump*18 + fall*20 + sit*10
                  - get_up*14 - land*7,
               rotation=fall*1.05 + dodge*.12 - hurt*.16,
-              sy=1. + land*.06 - jump*.035)
+              sy=1. - land*.12 - jump*.035 + get_up*.025)
         shift("torso", dx=attack*5 - hurt*4, dy=attack*-2 + hurt*5,
               rotation=attack*.24 + hurt*-.32 + block*.1)
         shift("head", dy=talk*(1.2*sin(t*13)) + cry*2)
