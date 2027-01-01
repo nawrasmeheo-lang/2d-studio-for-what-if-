@@ -64,6 +64,40 @@ class DialogueAudioTests(unittest.TestCase):
             self.assertEqual(visemes[-1]["end"], 3.25)
             self.assertTrue(all(v["shape"] in VISEME_SHAPES for v in visemes))
 
+    def test_reuses_cached_dialogue_audio_when_voice_and_text_match(self):
+        import wave
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            manifest = root / "scene.json"
+            manifest.write_text(json.dumps({
+                "duration": 4,
+                "actors": [{"id": "ari_1", "character_name": "Ari", "face_events": []}],
+                "metadata": {"dialogue": [{"character": "Ari", "lines": [
+                    {"text": "Hello again", "start": 1, "end": 2}
+                ]}], "character_identities": {"Ari": {"voice": {
+                    "provider": "openai", "voice_id": "alloy"
+                }}}}
+            }), encoding="utf-8")
+            calls = []
+            def fake_generate(text, output, **kwargs):
+                calls.append(text)
+                Path(output).write_bytes(b"raw")
+            def fake_normalise(src, dst):
+                with wave.open(str(dst), "wb") as wav:
+                    wav.setnchannels(1)
+                    wav.setsampwidth(2)
+                    wav.setframerate(100)
+                    wav.writeframes(b"\\x00\\x00" * 200)
+                return dst
+            with patch("rig2d.dialogue_audio.generate_speech", side_effect=fake_generate), \\
+                 patch("rig2d.dialogue_audio._normalise_wav", side_effect=fake_normalise), \\
+                 patch("rig2d.dialogue_audio._merge_cues", return_value=[]):
+                first = synthesize_manifest_dialogue(manifest, root / "audio", provider_mode="both")
+                second = synthesize_manifest_dialogue(manifest, root / "audio", provider_mode="both")
+            self.assertEqual(len(first), 1)
+            self.assertEqual(len(second), 1)
+            self.assertEqual(calls, ["Hello again"])
+
     def test_locked_provider_conflict_is_rejected(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
