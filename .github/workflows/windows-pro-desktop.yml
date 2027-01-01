@@ -1,0 +1,74 @@
+name: Build What If Studio Pro for Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/windows-pro-desktop.yml"
+      - "main.py"
+      - "rig2d/**"
+      - "addons/**"
+      - "requirements.txt"
+      - "tests/**"
+      - "packaging/**"
+permissions:
+  contents: read
+concurrency:
+  group: windows-pro-desktop
+  cancel-in-progress: false
+jobs:
+  windows-app:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          architecture: "x64"
+          cache: pip
+      - name: Install application and packaging dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pytest pyinstaller
+      - name: Compile Python source
+        run: python -m compileall -q .
+      - name: Run automated test suite
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -q
+      - name: Smoke-test desktop editor initialization
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python packaging/smoke_windows_app.py
+      - name: Build standalone Windows desktop app
+        run: >-
+          python -m PyInstaller --noconfirm --clean --windowed --onedir
+          --name WhatIfStudioPro
+          --collect-all PySide6
+          --collect-all shiboken6
+          --collect-all PIL
+          --hidden-import rig2d.addon_runtime
+          --hidden-import rig2d.addon_discovery
+          --hidden-import rig2d.specialized_renderer
+          --add-data "addons;addons"
+          --add-data "docs;docs"
+          main.py
+      - name: Verify packaged executable exists
+        shell: pwsh
+        run: |
+          $exe = "dist/WhatIfStudioPro/WhatIfStudioPro.exe"
+          if (!(Test-Path $exe)) { throw "Packaged EXE not found: $exe" }
+          Get-Item $exe | Format-List FullName,Length
+      - name: Create Windows x64 ZIP
+        shell: pwsh
+        run: Compress-Archive -Path "dist/WhatIfStudioPro/*" -DestinationPath "WhatIfStudioPro-Windows-x64.zip" -Force
+      - name: Upload Windows app artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WhatIfStudioPro-Windows-x64
+          path: WhatIfStudioPro-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 7
