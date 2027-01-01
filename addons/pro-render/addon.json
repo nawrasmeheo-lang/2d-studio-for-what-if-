@@ -3,6 +3,6 @@
   "version": "0.2.0",
   "api": 1,
   "requires": [],
-  "provides": ["render.engine"],
+  "provides": ["render.engine.create", "render.engine"],
   "entry": "plugin.py"
 }
