@@ -65,7 +65,8 @@ def scene_effect_tracks(manifest, output_dir, shot_offset=0.0):
     data=manifest if isinstance(manifest,dict) else json.loads(Path(manifest).read_text(encoding="utf-8"))
     root=Path(output_dir)
     tracks=[]
-    index=0
+    root.mkdir(parents=True,exist_ok=True)
+    index=len(list(root.glob("effect-*.wav")))
     mapping={"walk":"footstep","run":"footstep","jump":"jump","attack":"whoosh",
              "hurt":"hurt","fall":"land","land":"land","dodge":"whoosh","door":"door"}
     for actor in data.get("actors",[]):
