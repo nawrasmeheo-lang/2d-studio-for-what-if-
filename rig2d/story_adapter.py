@@ -150,8 +150,10 @@ def plan_story(
                 "travel": round(travel, 4),
             }]
             expression = actor.get("expression", "neutral")
+            face_start = round(shot_duration * 0.12, 4)
+            face_end = round(shot_duration * 0.88, 4)
             face_events = [] if expression == "neutral" else [{
-                "start": action_start, "end": action_end,
+                "start": face_start, "end": face_end,
                 "expression": expression, "priority": 1,
             }]
             actors_manifest.append({
