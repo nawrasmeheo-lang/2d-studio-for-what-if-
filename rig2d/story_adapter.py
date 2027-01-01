@@ -204,6 +204,34 @@ def plan_story(
                 "start": face_start, "end": face_end,
                 "expression": expression, "priority": 1,
             }]
+            ik_events = []
+            hand_chains = {
+                "right_hand": ("right_upper_arm", "right_lower_arm", "right_hand", 1),
+                "left_hand": ("left_upper_arm", "left_lower_arm", "left_hand", -1),
+            }
+            for prop_event in prop_events_manifest:
+                attachment = prop_event.get("attachment")
+                if (prop_event.get("action") not in ("pickup", "attach")
+                        or not isinstance(attachment, str) or "." not in attachment):
+                    continue
+                owner, hand = attachment.rsplit(".", 1)
+                if owner.casefold() != actor_name.casefold() or hand not in hand_chains:
+                    continue
+                prop = next((item for item in env.props if item.id == prop_event["prop_id"]), None)
+                if prop is None:
+                    continue
+                root_bone, mid_bone, tip_bone, bend = hand_chains[hand]
+                reach_start = max(0.0, float(prop_event["start"]) - 0.35)
+                reach_end = min(shot_duration, max(reach_start + 0.01,
+                                                   float(prop_event["start"]) + 0.12))
+                ik_events.append({
+                    "start": reach_start, "end": reach_end,
+                    "root": root_bone, "mid": mid_bone, "tip": tip_bone,
+                    "target": list(prop.position), "bend": bend,
+                    "strength": 0.96, "fade_in": min(0.10, (reach_end-reach_start)/2),
+                    "fade_out": min(0.06, (reach_end-reach_start)/2),
+                    "priority": 2, "space": "world",
+                })
             actors_manifest.append({
                 "id": _slug(actor_name) + "_" + str(actor_index + 1),
                 "character_name": actor_name,
@@ -212,6 +240,11 @@ def plan_story(
                              round(float(actor["start"][1]) * env.size[1], 3)],
                 "scale": 1.0, "z": float(actor_index + 1),
                 "motion": motion, "face_events": face_events,
+                "ik_events": ik_events,
+                "attachment_points": {
+                    "right_hand": {"bone": "right_hand", "offset": [0.0, 0.0]},
+                    "left_hand": {"bone": "left_hand", "offset": [0.0, 0.0]},
+                },
             })
             if actor.get("speech") or actor.get("dialogue"):
                 dialogue.append({"character": actor_name,
