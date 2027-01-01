@@ -41,7 +41,16 @@ def _retime_manifest(path: Path, duration: float) -> None:
     for keyframe in data.get("camera", []):
         if "time" in keyframe:
             keyframe["time"] = round(float(keyframe["time"]) * scale, 4)
-    data.setdefault("metadata", {})["duration_adjusted"] = True
+    metadata = data.setdefault("metadata", {})
+    dialogue = metadata.get("dialogue", [])
+    if not isinstance(dialogue, list):
+        raise ValueError("shot dialogue must be a list")
+    for speaker in dialogue:
+        for line in speaker.get("lines", []):
+            for field in ("start", "end"):
+                if field in line:
+                    line[field] = round(float(line[field]) * scale, 4)
+    metadata["duration_adjusted"] = True
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
