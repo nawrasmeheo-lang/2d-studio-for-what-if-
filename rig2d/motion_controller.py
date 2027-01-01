@@ -71,7 +71,7 @@ class MotionController:
         for event in events:
             if event.name not in MOTION_NAMES:
                 raise ValueError("unknown motion " + event.name)
-            travel += event.displacement(t)
+            travel += event.displacement(t) * (1.6 if event.name == "run" else 1.0)
             channels[event.name] = max(channels.get(event.name, 0.), event.weight(t))
 
         walk, run, jump = (channels.get(n, 0.) for n in ("walk", "run", "jump"))
