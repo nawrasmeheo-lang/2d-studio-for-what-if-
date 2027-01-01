@@ -20,6 +20,7 @@ from .character_generation import (CharacterBrief, write_generation_request,
 from .character_import import import_character_package
 from .character_identity import create_identity_lock
 from .story_plan import load_story_plan
+from .environment_props import generate_environment_props
 
 
 def _slug(value: str) -> str:
@@ -225,10 +226,18 @@ def _generate_environment(location: str, scenes: list[dict], root: Path,
 
 
 def generate_character_world(story_plan_path: str | Path, output_dir: str | Path, *,
-                             provider: str = "openai", resume: bool = True) -> dict:
+                             provider: str = "openai", resume: bool = True,
+                             generate_props: bool = True, max_props_per_environment: int = 12,
+                             prop_mode: str = "scene") -> dict:
     """Generate character concept/rig packages and scene environments from a story plan."""
     if provider not in {"openai", "gemini"}:
         raise ValueError("provider must be openai or gemini")
+    if type(generate_props) is not bool:
+        raise ValueError("generate_props must be boolean")
+    if type(max_props_per_environment) is not int or not 1 <= max_props_per_environment <= 24:
+        raise ValueError("max_props_per_environment must be between 1 and 24")
+    if prop_mode not in {"scene", "building", "complete"}:
+        raise ValueError("prop_mode must be scene, building or complete")
     plan = load_story_plan(story_plan_path)
     root = Path(output_dir).expanduser().resolve()
     root.mkdir(parents=True, exist_ok=True)
@@ -241,9 +250,23 @@ def generate_character_world(story_plan_path: str | Path, output_dir: str | Path
         )
         character_assets[brief["name"]] = lock
     environments = {}
+    environment_props = {}
     for location in plan["locations"]:
         path = _generate_environment(location, plan["scenes"], root, provider, resume)
         environments[location] = path.relative_to(root).as_posix()
+        if generate_props:
+            context = "; ".join(scene.get("visual_prompt", "") for scene in plan["scenes"]
+                                if scene.get("location") == location)
+            generated = generate_environment_props(
+                path, context or ("A story location: " + location), provider=provider,
+                max_props=max_props_per_environment, resume=resume, mode=prop_mode,
+                include_blueprints=True,
+            )
+            environment_props[location] = {
+                "prop_count": len(generated["props"]),
+                "blueprint_count": len(generated.get("blueprints", [])),
+                "manifest": path.relative_to(root).as_posix(),
+            }
     roster_path = root / "character_roster.json"
     roster_path.write_text(json.dumps(character_assets, ensure_ascii=False, indent=2), encoding="utf-8")
     result = {
@@ -252,9 +275,10 @@ def generate_character_world(story_plan_path: str | Path, output_dir: str | Path
         "characters": {name: value["asset"] for name, value in character_assets.items()},
         "character_roster": str(roster_path),
         "environments": environments,
+        "environment_props": environment_props,
         "output_dir": str(root),
         "resume_enabled": resume,
-        "note": "Image-model layer alignment and anatomy still require visual review before final film export.",
+        "note": "Image-model layer alignment, prop appearance and object placement still require visual review before final film export.",
     }
     (root / "world_manifest.json").write_text(
         json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
