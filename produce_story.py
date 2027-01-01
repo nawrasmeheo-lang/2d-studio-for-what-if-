@@ -238,7 +238,7 @@ def assemble_episode_video(shot_paths, edit_plan, output, fps, viewport):
 
 def produce_story(story_path, environment, character, output, fps=24,
                   viewport=(1280, 720), quality=2, seconds_per_scene=4.0,
-                  ai_provider=None, narration=None, target_duration_seconds=None, character_assets=None, tts_provider='both', resume=True, planned_manifests=None):
+                  ai_provider=None, narration=None, target_duration_seconds=None, character_assets=None, tts_provider='both', resume=True, planned_manifests=None, render_engine=None):
     story_path = Path(story_path).resolve()
     output = Path(output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -289,7 +289,7 @@ def produce_story(story_path, environment, character, output, fps=24,
         if not (resume and _valid_cached_shot(shot, manifest, fps, viewport, quality)):
             partial = shot.with_name(shot.stem + ".partial" + shot.suffix)
             partial.unlink(missing_ok=True)
-            produce_manifest(manifest, partial, viewport, fps, quality)
+            produce_manifest(manifest, partial, viewport, fps, quality, render_engine=render_engine)
             if not partial.is_file() or partial.stat().st_size <= 0:
                 raise RuntimeError(f"shot renderer did not produce a valid file: {partial}")
             partial.replace(shot)

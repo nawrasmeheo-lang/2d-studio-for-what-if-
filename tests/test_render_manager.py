@@ -59,6 +59,49 @@ class RenderEngineManagerTests(unittest.TestCase):
         self.assertIsNone(self.manager.active_id)
         self.assertIn("renderer crashed", self.manager.last_error)
 
+
+    def test_scene_export_uses_selected_addon_exporter(self):
+        class ExportEngine(Engine):
+            def export_mp4(self, *args):
+                return {"engine": self.name, "args": args}
+
+        self.registry.register("export-addon", Contribution(
+            "render.engine", "export.engine", "Export Engine",
+            lambda: ExportEngine("addon"),
+        ))
+        self.manager.select("export.engine")
+        result = self.manager.export_scene(
+            "session", "out.mp4", 2.0, 24, lambda t: None, (640, 360)
+        )
+        self.assertEqual(result["engine"], "addon")
+        self.assertEqual(result["args"][:5],
+                         ("session", "out.mp4", 2.0, 24, result["args"][4]))
+        self.assertEqual(self.manager.active_id, "export.engine")
+
+    def test_scene_export_falls_back_when_addon_export_fails(self):
+        class ExportEngine(Engine):
+            def export_mp4(self, *args):
+                raise RuntimeError("export crashed")
+
+        class BuiltinExportEngine(Engine):
+            def export_mp4(self, *args):
+                return {"engine": "builtin", "output": args[1]}
+
+        self.registry.register("broken-export", Contribution(
+            "render.engine", "broken-export.engine", "Broken Export",
+            lambda: ExportEngine("broken"),
+        ))
+        self.manager = RenderEngineManager(
+            self.registry, lambda: BuiltinExportEngine("builtin")
+        )
+        self.manager.select("broken-export.engine")
+        result = self.manager.export_scene(
+            "session", "out.mp4", 2.0, 24, lambda t: None, (640, 360)
+        )
+        self.assertEqual(result, {"engine": "builtin", "output": "out.mp4"})
+        self.assertIsNone(self.manager.active_id)
+        self.assertIn("export crashed", self.manager.last_error)
+
     def test_unknown_selection_is_rejected(self):
         with self.assertRaises(AddonError):
             self.manager.select("not-installed")

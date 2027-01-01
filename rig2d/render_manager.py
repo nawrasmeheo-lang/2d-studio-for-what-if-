@@ -104,6 +104,41 @@ class RenderEngineManager:
             self._active_id = None
             return fallback.render_primitives(viewport, commands)
 
+    def export_scene(self, session, output, duration, fps, camera_at, viewport,
+                     plan_at=None, dialogue=(), music=None, quality=2, safe=True,
+                     effects=(), music_volume=.16, duck_music=True):
+        """Export a scene through the selected addon, falling back on failure.
+
+        Third-party render engines may implement export_mp4 with the same
+        signature as SpecializedRenderEngine. Engines without that optional
+        method use the host's standard streaming exporter.
+        """
+        from .video_export import export_session_mp4
+
+        engine = self.current()
+
+        def export(target):
+            method = getattr(target, "export_mp4", None)
+            if callable(method):
+                return method(session, output, duration, fps, camera_at, viewport,
+                              plan_at, dialogue, music)
+            return export_session_mp4(
+                session, output, duration, fps, camera_at, viewport, plan_at,
+                dialogue, music, quality, safe, effects, music_volume, duck_music,
+            )
+
+        try:
+            return export(engine)
+        except Exception as exc:
+            if self._active_id is None:
+                raise
+            self._last_error = str(exc)
+            fallback = self.fallback_factory()
+            _validate_render_engine(fallback)
+            self._engine = fallback
+            self._active_id = None
+            return export(fallback)
+
     def report(self):
         return self.current().report()
 
