@@ -23,6 +23,30 @@ The desktop workspace includes a scene-props library with sofa, chair, table, be
 
 Set `OPENAI_API_KEY` and/or `GEMINI_API_KEY` (Google's `GOOGLE_API_KEY` is also accepted). Optional model and voice settings are listed in `.env.example`. Keys are read from environment variables and must never be committed. Select the provider in the desktop AI panel or pass `--ai-provider openai|gemini` to the story CLI.
 
+## Story-only planning (first production stage)
+
+The first planning stage accepts **only story text**. It does not ask for an
+environment manifest, character JSON, image assets, or a character roster.
+It creates a validated `what-if-story-plan` JSON file containing scene beats,
+locations, mood, character roster, per-character actions and expressions,
+dialogue timing, estimated runtime, and a visual prompt for each shot.
+
+Run it with the existing offline director:
+```bash
+python -m rig2d.story_plan story.txt --output output/story-plan.json
+```
+
+Or use the configured AI provider:
+```bash
+python -m rig2d.story_plan story.txt --ai-provider gemini --output output/story-plan.json
+```
+
+A matching existing plan is reused on restart. The checkpoint records the
+story fingerprint and planning settings; changing the story or settings causes
+a fresh plan. This stage deliberately stops before rendering: character and
+environment asset generation and the bridge from this plan to final MP4 are
+subsequent production stages.
+
 ## Story production
 
 ```bash
