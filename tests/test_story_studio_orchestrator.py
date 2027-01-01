@@ -53,10 +53,13 @@ class ProductionCheckpointTests(unittest.TestCase):
             def stage(name, artifact, result=None):
                 calls.append(name)
                 return {"artifact": str(artifact), **(result or {})}
+            def render_stage(*args):
+                output.write_bytes(b"mock mp4 artifact")
+                return stage("render", output, {"result": {}})
             with patch("run_story_studio._plan", side_effect=lambda *a: stage("plan", plan)), \
                  patch("run_story_studio._world", side_effect=lambda *a: stage("world", world)), \
                  patch("run_story_studio._direct", side_effect=lambda *a: stage("direct", directed)), \
-                 patch("run_story_studio._render", side_effect=lambda *a: stage("render", output, {"result": {}})):
+                 patch("run_story_studio._render", side_effect=render_stage):
                 directed.write_text(json.dumps({"scene_manifests": [str(scene)]}),
                                     encoding="utf-8")
                 first = run_story_studio(story, output, provider="gemini")
