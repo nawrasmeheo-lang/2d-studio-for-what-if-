@@ -51,6 +51,18 @@ class SceneProductionTests(unittest.TestCase):
             out = session.frame(0, camera(0), (20, 20))
             self.assertEqual(out.getpixel((10, 10)), (255, 0, 0, 255))
 
+    def test_explicit_actor_position_overrides_named_anchor(self):
+        env = Environment((320, 180), (), {"center": (160, 90)})
+        actor = Actor("hero", "hero.json", "center", position=(150, 100))
+        scene = Scene(env, 1, (actor,))
+        player = MultiActorPlayer((255, 0, 0, 255))
+        with tempfile.TemporaryDirectory() as d:
+            session, camera = build_scene_session(
+                scene, EnvironmentRenderer(d), {"hero": player}, (320, 180))
+            frame = session.frame(0, camera(0), (320, 180), quality=1)
+        self.assertEqual(frame.getpixel((150, 100)), (255, 0, 0, 255))
+        self.assertNotEqual(frame.getpixel((160, 90)), (255, 0, 0, 255))
+
     def test_missing_player(self):
         env = Environment((10, 10), (), {"center": (5, 5)})
         scene = Scene(env, 1, (Actor("hero", "hero.json", "center"),))
