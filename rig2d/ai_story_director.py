@@ -5,7 +5,7 @@ from scene_engine import plan_scene
 from .ai_text import generate_json
 
 _ALLOWED_PLACES = {"throne", "forest", "city", "dark"}
-_ALLOWED_ACTIONS = {"idle", "run", "walk", "jump", "attack", "hurt", "sit"}
+_ALLOWED_ACTIONS = {"idle", "run", "walk", "jump", "attack", "hurt", "sit", "fall", "get_up", "dodge", "block", "talk", "point", "celebrate", "cry", "sneak", "land", "wave", "look_around"}
 _ALLOWED_EXPRESSIONS = {"neutral", "happy", "sad", "angry", "surprised", "scared"}
 MAX_SHOTS_PER_REQUEST = 20
 
@@ -44,7 +44,7 @@ position, and optional speech lines. Do not put every character in every shot.
 Return a JSON object with one key "scenes", an array containing EXACTLY {count} shots.
 Each shot must contain background (throne, forest, city, dark), mood
 (calm, tense, impact, dark), and actors (array with 1 to 8 distinct named characters).
-Each actor: name (stable character name), action (idle/run/walk/jump/attack/hurt/sit),
+Each actor: name (stable character name), action (idle/run/walk/jump/attack/hurt/sit/fall/get_up/dodge/block/talk/point/celebrate/cry/sneak/land/wave/look_around),
 expression (neutral/happy/sad/angry/surprised/scared), start=[x,y], end=[x,y]
 with normalized coordinates 0..1, speech=[] or [start,end,level] arrays,
 and dialogue=[] or objects with text, start, and end keys. Dialogue text must be natural spoken lines;
