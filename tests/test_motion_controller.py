@@ -94,15 +94,18 @@ class ReferenceMotionTests(unittest.TestCase):
             .38, (event,), contact_state=contacts, ground_y=0.0
         )
         for name, state in contacts2.items():
-            if state.planted:
-                self.assertEqual(state.anchor, contacts[name].anchor if contacts[name].planted
-                                 else state.anchor)
+            if state.planted and contacts[name].planted:
+                self.assertEqual(state.anchor, contacts[name].anchor)
         self.assertIn("root", pose2)
+        _, released = self.controller.sample_with_contacts(
+            2.1, (event,), contact_state=contacts2, ground_y=0.0
+        )
+        self.assertFalse(any(state.planted for state in released.values()))
 
     def test_contact_sampling_rejects_malformed_state(self):
         event = MotionEvent(0, 2, "walk", travel=80)
         with self.assertRaises(TypeError):
-            self.controller.sample_with_contacts(.4, (event,), contact_state=None if False else [])
+            self.controller.sample_with_contacts(.4, (event,), contact_state=[])
         with self.assertRaises(ValueError):
             self.controller.sample_with_contacts(.4, (event,), contact_state={"left_foot": "planted"})
         with self.assertRaises(ValueError):
