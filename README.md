@@ -354,3 +354,8 @@ Dialogue audio resume: each synthesized line is cached with a SHA-256 signature 
 ## Extending the Studio with addons
 
 What If Studio supports trusted local Python addons that can contribute editor panels, commands, tools, and selectable render engines. See [Addon Development](docs/ADDON_DEVELOPMENT.md) for the manifest, API contract, lifecycle, and sample addons. Addons are in-process trusted code, not sandboxed; install only code you trust.
+
+
+## Environment Props addon
+
+The `addons/environment-props` extension can populate an existing `environment.json` with story-relevant swords, tools, furniture, kitchenware, building details, decoration and plants. It generates each prop as an independent transparent PNG layer with normalized placement and depth, and caches successful outputs for resumable reruns. See [Environment Props addon documentation](docs/ENVIRONMENT_PROPS_ADDON.md).
