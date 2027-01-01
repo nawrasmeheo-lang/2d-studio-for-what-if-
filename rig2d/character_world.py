@@ -292,16 +292,30 @@ def generate_character_world(story_plan_path: str | Path, output_dir: str | Path
                         scene["prop_events"], ensure_ascii=False
                     ))
             context = "; ".join(part for part in context_parts if part)
+            location_events = [
+                event for scene in plan["scenes"] if scene.get("location") == location
+                for event in scene.get("prop_events", []) if isinstance(event, dict)
+            ]
             required_props = list(dict.fromkeys(
-                event["prop_name"]
-                for scene in plan["scenes"] if scene.get("location") == location
-                for event in scene.get("prop_events", [])
-                if isinstance(event, dict) and isinstance(event.get("prop_name"), str)
+                event["prop_name"] for event in location_events
+                if isinstance(event.get("prop_name"), str)
             ))
+            state_for_action = {
+                "open": "open", "close": "closed", "activate": "active",
+                "deactivate": "inactive", "break": "broken", "repair": "default",
+            }
+            required_states = {}
+            for event in location_events:
+                name = event.get("prop_name")
+                action = event.get("action")
+                state = event.get("state") if action == "set_state" else state_for_action.get(action)
+                if isinstance(name, str) and isinstance(state, str):
+                    required_states.setdefault(name, []).append(state)
             generated = generate_environment_props(
                 path, context or ("A story location: " + location), provider=provider,
                 max_props=max_props_per_environment, resume=resume, mode=prop_mode,
                 include_blueprints=True, required_props=required_props,
+                required_states=required_states,
             )
             environment_props[location] = {
                 "prop_count": len(generated["props"]),
