@@ -5,7 +5,8 @@ from pathlib import Path
 
 from rig2d.character_generation import (
     CharacterBrief, OPTIONAL_LAYERS, FACE_VARIANT_LAYERS, REQUIRED_LANDMARKS, REQUIRED_LAYERS, VIEWS,
-    build_character_prompt, build_generation_request, validate_generation_manifest,\n    build_rig_reference_prompt, rig_reference_schema,
+    build_character_prompt, build_generation_request, validate_generation_manifest,
+    build_rig_reference_prompt, rig_reference_schema,
     write_generation_request,
 )
 
@@ -29,7 +30,9 @@ class CharacterGenerationTests(unittest.TestCase):
         self.assertIn("eyes_happy", request["deliverables"]["face_variant_layers"])
         self.assertEqual(request["required_landmarks"], list(REQUIRED_LANDMARKS))
         self.assertIn("same exact character", request["prompt"])
-        self.assertEqual(request["canvas"]["color"], "RGBA")\n        self.assertEqual(request["rig_schema"]["bone_hierarchy"]["left_lower_arm"], "left_upper_arm")\n        self.assertEqual(request["rig_schema"]["layer_bindings"]["forearm_left"], "left_lower_arm")
+        self.assertEqual(request["canvas"]["color"], "RGBA")
+        self.assertEqual(request["rig_schema"]["bone_hierarchy"]["left_lower_arm"], "left_upper_arm")
+        self.assertEqual(request["rig_schema"]["layer_bindings"]["forearm_left"], "left_lower_arm")
 
     def test_prompt_requests_face_overlays_and_joint_pivots(self):
         prompt = build_character_prompt(self.brief)
@@ -38,7 +41,9 @@ class CharacterGenerationTests(unittest.TestCase):
         self.assertIn("machine-readable", prompt)
         self.assertIn("shoulder_left", prompt)
         self.assertIn("hair_front", prompt)
-        self.assertIn("eyes_happy", prompt)\n        self.assertIn("left_upper_arm", prompt)\n        self.assertIn("forearm_left -> left_lower_arm", prompt)
+        self.assertIn("eyes_happy", prompt)
+        self.assertIn("left_upper_arm", prompt)
+        self.assertIn("forearm_left -> left_lower_arm", prompt)
 
     def test_rejects_unsafe_character_id(self):
         with self.assertRaises(ValueError):
@@ -79,7 +84,8 @@ class CharacterGenerationTests(unittest.TestCase):
             self.assertTrue(path.is_file())
             data = json.loads(path.read_text(encoding="utf-8"))
             self.assertEqual(data["character_id"], "nour_main")
-            self.assertTrue((Path(directory) / "generation_prompt.txt").is_file())\n            self.assertTrue((Path(directory) / "rig_reference_prompt.txt").is_file())\n            self.assertTrue((Path(directory) / "rig_schema.json").is_file())
+            self.assertTrue((Path(directory) / "generation_prompt.txt").is_file())
+            self.assertTrue((Path(directory) / "rig_reference_prompt.txt").is_file())\n            self.assertTrue((Path(directory) / "rig_schema.json").is_file())
 
 
 if __name__ == "__main__":
