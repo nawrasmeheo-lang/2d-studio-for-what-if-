@@ -57,6 +57,23 @@ class SceneMotionManifestTests(unittest.TestCase):
             self.assertEqual(actor.phonemes[0]["shape"],"AA")
             self.assertEqual(actor.phonemes[0]["start"],0.2)
 
+    def test_ik_events_and_named_attachment_points_load_from_scene_manifest(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            (root/"env.json").write_text(json.dumps({"version":1,"size":[100,100],"layers":[],"anchors":{"floor":[50,80]}}),encoding="utf-8")
+            data={"version":1,"environment":"env.json","duration":2,"actors":[{
+                "id":"hero","character_name":"Ari","asset":"hero.json","anchor":"floor",
+                "ik_events":[{"start":0.2,"end":1.2,"root":"right_upper_arm",
+                              "mid":"right_lower_arm","tip":"right_hand",
+                              "target":[60,40],"space":"world"}],
+                "attachment_points":{"right_hand":{"bone":"right_hand","offset":[2,0]}}
+            }]}
+            (root/"scene.json").write_text(json.dumps(data),encoding="utf-8")
+            actor=load_scene(root/"scene.json").actors[0]
+            self.assertEqual(actor.character_name,"Ari")
+            self.assertEqual(actor.ik_events[0].space,"world")
+            self.assertEqual(actor.attachment_points["right_hand"],("right_hand",(2,0)))
+
     def test_no_motion_defaults_empty(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)
