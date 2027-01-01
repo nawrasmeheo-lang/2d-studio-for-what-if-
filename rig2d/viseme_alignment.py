@@ -218,8 +218,18 @@ def align_audio_to_visemes(text: str, start: float, duration: float,
         peak = max(energies, default=0)
         if peak <= 0:
             return align_text_to_visemes(text, start, duration)
-        threshold = max(peak * 0.12, {1: 1, 2: 180, 3: 180, 4: 180}[width])
-        active = [energy >= threshold for energy in energies]
+        # Estimate the noise floor from the quietest fifth of frames. A
+        # peak-only threshold mistakes steady room hiss for continuous speech.
+        ordered = sorted(energies)
+        noise_floor = ordered[max(0, (len(ordered) - 1) // 5)]
+        dynamic_range = peak - noise_floor
+        if dynamic_range <= {1: 1, 2: 180, 3: 180, 4: 180}[width]:
+            return align_text_to_visemes(text, start, duration)
+        threshold = noise_floor + max(dynamic_range * 0.18,
+                                      {1: 1, 2: 180, 3: 180, 4: 180}[width])
+        # Never align beyond the caller's usable scene/audio duration.
+        frame_limit = max(1, math.ceil(duration * 1000 / frame_ms))
+        active = [energy >= threshold for energy in energies[:frame_limit]]
         # Bridge brief stop closures; retain meaningful inter-word pauses.
         max_gap = max(1, round(60 / frame_ms))
         i = 0
