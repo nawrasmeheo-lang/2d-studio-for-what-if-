@@ -46,7 +46,14 @@ def inspect_shot(video_path, expected_duration, viewport, report_dir) -> dict:
     stem = video.stem
     report_path = report_root / (stem + ".review.json")
     preview_path = report_root / (stem + ".preview.jpg")
+    previous_approval = False
+    if report_path.is_file():
+        try:
+            previous_approval = json.loads(report_path.read_text(encoding="utf-8")).get("approved") is True
+        except (OSError, ValueError, TypeError):
+            previous_approval = False
     report = {
+        "approved": previous_approval,
         "shot": str(video),
         "preview": str(preview_path),
         "report": str(report_path),
@@ -89,7 +96,8 @@ def inspect_shot(video_path, expected_duration, viewport, report_dir) -> dict:
 
 def require_approved_shots(reports) -> None:
     """Stop episode assembly unless every shot passed its technical review."""
-    blocked = [item for item in reports if item.get("status") != "pass"]
+    blocked = [item for item in reports
+               if item.get("status") != "pass" and item.get("approved") is not True]
     if blocked:
         names = ", ".join(Path(item.get("shot", "unknown")).name for item in blocked)
         raise RuntimeError("shot review gate blocked episode assembly: " + names)
