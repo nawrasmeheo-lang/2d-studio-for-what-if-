@@ -504,6 +504,12 @@ class Editor(QMainWindow):
             return bool(self.save())
         return answer == QMessageBox.StandardButton.Discard
 
+    def closeEvent(self, event):
+        if self._confirm_discard_changes():
+            event.accept()
+        else:
+            event.ignore()
+
     def set_stage_tool(self, tool):
         self.stage.tool = tool
         self.statusBar().showMessage('Tool: ' + tool.title(), 2500)
