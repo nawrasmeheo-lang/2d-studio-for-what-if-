@@ -55,6 +55,19 @@ class PropSystemTests(unittest.TestCase):
             PropEvent(2, 1, "sword", "hide")
         with self.assertRaises(ValueError):
             PropEvent(0, 1, "sword", "move")
+    def test_drop_then_move_uses_drop_position_as_next_segment_origin(self):
+        events = (
+            PropEvent(0, 0, "sword", "drop", position=(200, 120)),
+            PropEvent(1, 3, "sword", "move", position=(400, 120)),
+        )
+        pose = sample_prop_poses((self.prop,), events, 2)[0]
+        self.assertEqual(pose.position, (300.0, 120.0))
+
+    def test_rejects_unknown_named_visual_state(self):
+        with self.assertRaisesRegex(ValueError, "no visual state"):
+            sample_prop_poses(
+                (self.prop,), (PropEvent(0, 0, "sword", "set_state", state="glowing"),), 0
+            )
 
 
 if __name__ == "__main__":
