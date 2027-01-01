@@ -161,7 +161,7 @@ def generate_environment_props(environment_manifest_path: str | Path, scene_desc
                                provider: str = "openai", max_props: int = 12,
                                resume: bool = True, mode: str = "scene",
                                categories=None, include_blueprints: bool = True,
-                               required_props=None) -> dict:
+                               required_props=None, required_states=None) -> dict:
     """Generate individually reusable transparent props and optional construction blueprints."""
     if provider not in {"openai", "gemini"}:
         raise ValueError("provider must be openai or gemini")
@@ -183,6 +183,21 @@ def generate_environment_props(environment_manifest_path: str | Path, scene_desc
         ):
             raise ValueError("required_props must contain non-empty names")
         required_names = list(dict.fromkeys(name.strip() for name in required_props))
+        if len(required_names) > max_props:
+            raise ValueError("max_props is smaller than the required story prop count")
+    state_requirements = {}
+    if required_states is not None:
+        if not isinstance(required_states, dict):
+            raise ValueError("required_states must map prop names to state-name lists")
+        for name, states in required_states.items():
+            if not isinstance(name, str) or not name.strip() or not isinstance(states, (list, tuple)):
+                raise ValueError("invalid required prop states")
+            if not all(isinstance(state, str) and state.strip() for state in states):
+                raise ValueError("required state names must be non-empty strings")
+            state_requirements[name.strip()] = list(dict.fromkeys(state.strip() for state in states))
+        for name in state_requirements:
+            if name.casefold() not in {value.casefold() for value in required_names}:
+                required_names.append(name)
         if len(required_names) > max_props:
             raise ValueError("max_props is smaller than the required story prop count")
 
@@ -207,7 +222,7 @@ def generate_environment_props(environment_manifest_path: str | Path, scene_desc
         "description": scene_description.strip(), "mode": mode,
         "categories": sorted(selected_categories), "max_props": max_props,
         "include_blueprints": include_blueprints, "required_props": required_names,
-        "size": size,
+        "required_states": state_requirements, "size": size,
     }, ensure_ascii=False, sort_keys=True)
     context_hash = hashlib.sha256(context.encode("utf-8")).hexdigest()
     props_manifest_path = root / "props_manifest.json"
@@ -255,7 +270,8 @@ as open, closed, broken, repaired, lit, unlit or depleted. Include variants only
 they materially help the story.
 {blueprint_instruction}
 Required exact prop names that must appear in the output: {json.dumps(required_names, ensure_ascii=False)}.
-Do not rename or omit any required prop. Add other useful objects only within the remaining limit.
+Required visual state variants by prop name: {json.dumps(state_requirements, ensure_ascii=False)}.
+Do not rename or omit required props or requested state variants. Add other useful objects only within the remaining limit.
 For building mode include practical modular construction objects:
 wall panels, corners, door and window frames, roof sections, beams and stairs. Make
 blueprint dependencies physically sensible (foundation before walls, walls before roof).
@@ -269,6 +285,13 @@ SCENE:
     missing_required = [name for name in required_names if name.casefold() not in generated_names]
     if missing_required:
         raise ValueError("AI prop plan omitted required story props: " + ", ".join(missing_required))
+    by_generated_name = {item["name"].casefold(): item for item in props}
+    for name, required in state_requirements.items():
+        item = by_generated_name.get(name.casefold())
+        available = {"default"} | {_slug(variant["name"]) for variant in item["state_variants"]}
+        missing = [state for state in required if _slug(state) not in available]
+        if missing:
+            raise ValueError("AI prop plan omitted required visual states for " + name + ": " + ", ".join(missing))
     props_dir = root / "props"
     props_dir.mkdir(parents=True, exist_ok=True)
     generated = []
