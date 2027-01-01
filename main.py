@@ -657,7 +657,7 @@ class Editor(QMainWindow):
         rosterbtn=QPushButton("Browse roster JSON"); rosterbtn.clicked.connect(lambda:self.pick_file(self.character_roster,"JSON files (*.json)")); rosterrow.addWidget(rosterbtn)
         form.addRow("Character roster (name to asset / voice identity, optional)",rosterrow)
         storybtn=QPushButton("AI: Plan story into scenes"); storybtn.clicked.connect(self.ai_plan_story); form.addRow(storybtn)
-        worldbtn=QPushButton("AI: Generate characters + environments"); worldbtn.clicked.connect(self.ai_generate_character_world); form.addRow(worldbtn)\n        rigbtn=QPushButton("AI: Export Rig2D character reference"); rigbtn.clicked.connect(self.ai_export_rig_reference); form.addRow(rigbtn)
+        worldbtn=QPushButton("AI: Generate characters + environments"); worldbtn.clicked.connect(self.ai_generate_character_world); form.addRow(worldbtn)\n        rigbtn=QPushButton("AI: Export Rig2D character reference"); rigbtn.clicked.connect(self.ai_export_rig_reference); form.addRow(rigbtn)\n        sheetbtn=QPushButton("AI: Import character rig sheet image"); sheetbtn.clicked.connect(self.ai_import_rig_sheet); form.addRow(sheetbtn)
         directbtn=QPushButton("AI: Direct + animate from world package"); directbtn.clicked.connect(self.ai_direct_world); form.addRow(directbtn)
         self.image_prompt=QLineEdit(); self.image_prompt.setPlaceholderText("Describe an original 2D background or concept image")
         form.addRow("Image prompt",self.image_prompt)
@@ -786,6 +786,23 @@ class Editor(QMainWindow):
                 "bones": 15,
                 "layers": 14,
             }, ensure_ascii=False, indent=2)
+        self.run_ai(work)
+
+    def ai_import_rig_sheet(self):
+        image_path, _ = QFileDialog.getOpenFileName(
+            self, "Select character rig/model sheet", "output",
+            "Character sheet images (*.png *.jpg *.jpeg *.webp)")
+        if not image_path:
+            return
+        output = QFileDialog.getExistingDirectory(
+            self, "Choose imported character package folder", "output")
+        if not output:
+            return
+        provider = self.selected_provider()
+        def work():
+            from rig2d.rig_sheet_import import import_rig_sheet
+            result = import_rig_sheet(image_path, output, provider=provider, resume=True)
+            return json.dumps(result, ensure_ascii=False, indent=2)
         self.run_ai(work)
 
     def ai_generate_character_world(self):
