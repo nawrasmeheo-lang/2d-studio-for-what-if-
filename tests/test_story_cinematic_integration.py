@@ -11,7 +11,14 @@ class StoryCinematicIntegrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             (root / "background.png").write_bytes(b"background")
-            (root / "hero.json").write_text("{}", encoding="utf-8")
+            (root / "hero.json").write_text(json.dumps({
+                "bones": [
+                    {"name": "root"},
+                    {"name": "right_upper_arm", "parent": "root"},
+                    {"name": "right_lower_arm", "parent": "right_upper_arm"},
+                    {"name": "right_hand", "parent": "right_lower_arm"},
+                ]
+            }), encoding="utf-8")
             (root / "sword.png").write_bytes(b"sword")
             env = root / "environment.json"
             env.write_text(json.dumps({
