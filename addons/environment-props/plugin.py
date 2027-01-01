@@ -1,4 +1,7 @@
 """Environment props addon: interactive props, crafting-ready packs and building kits."""
+import json
+from pathlib import Path
+
 from PySide6.QtCore import QObject, QThread, Signal
 from PySide6.QtWidgets import QFileDialog, QGroupBox, QLabel, QMessageBox, QInputDialog, QVBoxLayout
 
@@ -44,6 +47,10 @@ class EnvironmentPropsAddon:
         context.services["contribute"](Contribution(
             "tool", "environment-props.generate", "AI: Build a detailed environment pack",
             self.generate,
+        ))
+        context.services["contribute"](Contribution(
+            "tool", "environment-props.construct", "Build house from blueprint",
+            self.construct,
         ))
 
     @staticmethod
@@ -131,6 +138,50 @@ class EnvironmentPropsAddon:
         thread.finished.connect(lambda: self._release_thread(thread))
         self._threads.append(thread)
         thread.start()
+
+    def construct(self, editor):
+        environment_path, _ = QFileDialog.getOpenFileName(
+            editor, "Choose environment.json", "", "Environment manifest (environment.json)"
+        )
+        if not environment_path:
+            return
+        blueprint_path, _ = QFileDialog.getOpenFileName(
+            editor, "Choose blueprints.json", str(Path(environment_path).parent),
+            "Blueprint catalog (blueprints.json)"
+        )
+        if not blueprint_path:
+            return
+        inventory_path, _ = QFileDialog.getOpenFileName(
+            editor, "Choose inventory.json", str(Path(environment_path).parent),
+            "Inventory file (inventory.json)"
+        )
+        if not inventory_path:
+            return
+        try:
+            catalog = json.loads(Path(blueprint_path).read_text(encoding="utf-8"))
+            blueprints = catalog.get("blueprints", [])
+            if not blueprints:
+                raise ValueError("No blueprints found in the selected catalog.")
+            labels = [item.get("name", item.get("id", "Unnamed")) + " [" + item.get("id", "") + "]"
+                      for item in blueprints]
+            selected, accepted = QInputDialog.getItem(
+                editor, "Choose building plan", "Blueprint:", labels, 0, False
+            )
+            if not accepted:
+                return
+            from rig2d.construction import (
+                apply_blueprint_to_environment, blueprint_from_dict,
+            )
+            blueprint = blueprint_from_dict(blueprints[labels.index(selected)])
+            result = apply_blueprint_to_environment(
+                environment_path, blueprint, inventory_path
+            )
+            editor.tool_status(
+                "Built " + str(len(result["built_props"])) +
+                " parts for " + blueprint.name + "."
+            )
+        except Exception as exc:
+            QMessageBox.warning(editor, "Blueprint construction failed", str(exc))
 
     def _release_thread(self, thread):
         if thread in self._threads:
