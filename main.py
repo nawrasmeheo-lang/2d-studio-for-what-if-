@@ -2,10 +2,10 @@
 import sys, json, math, os, shutil, hashlib, io
 from pathlib import Path
 from PySide6.QtCore import Qt, QTimer, QPointF, QThread, Signal, QObject
-from PySide6.QtGui import QPainter, QPen, QColor, QPixmap, QImage
+from PySide6.QtGui import QPainter, QPen, QColor, QPixmap, QImage, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout,
     QHBoxLayout, QPushButton, QSlider, QLabel, QFileDialog, QComboBox,
-    QTextEdit, QLineEdit, QMessageBox, QGroupBox, QFormLayout, QSplitter, QScrollArea, QListWidget)
+    QTextEdit, QLineEdit, QMessageBox, QGroupBox, QFormLayout, QSplitter, QScrollArea, QListWidget, QInputDialog)
 
 DEFAULT={"head":[0,-100,0],"torso":[0,-70,0],"left_arm":[-12,-65,-35],"right_arm":[12,-65,35],"left_leg":[-10,0,-15],"right_leg":[10,0,15]}
 LENGTH={"torso":70,"left_arm":65,"right_arm":65,"left_leg":85,"right_leg":85}
@@ -28,6 +28,7 @@ class TaskWorker(QObject):
 class Stage(QWidget):
     prop_selected = Signal(int)
     pose_changed = Signal()
+    scene_changed = Signal()
     def __init__(self):
         super().__init__()
         self.pose = {k: v[:] for k, v in DEFAULT.items()}
@@ -183,6 +184,11 @@ class Stage(QWidget):
 class Editor(QMainWindow):
     def __init__(self):
         super().__init__()
+        self.project_path = ""
+        self.is_dirty = False
+        self._loading_project = False
+        from rig2d.studio_workspace import SceneCatalog
+        self.scene_catalog = SceneCatalog()
         self.setWindowTitle("What If Studio — 2D Animation")
         self.resize(1440, 940)
         self.keys = {}
@@ -270,16 +276,23 @@ class Editor(QMainWindow):
             toolbar.addWidget(button)
         toolbar.addStretch(1)
         self.scene_select = QComboBox()
-        self.scene_select.addItems(["Scene 01 — The hidden doorway", "Scene 02 — A light in the woods", "Scene 03 — The discovery"])
+        self.scene_select.addItems(list(self.scene_catalog.names))
         self.scene_select.currentIndexChanged.connect(self.change_scene)
         toolbar.addWidget(QLabel("SCENE"))
         toolbar.addWidget(self.scene_select)
+        for label, action in (("＋ New", self.add_scene), ("Duplicate", self.duplicate_scene), ("Rename", self.rename_scene), ("Delete", self.delete_scene)):
+            scene_button = QPushButton(label)
+            scene_button.clicked.connect(action)
+            toolbar.addWidget(scene_button)
+        self._install_shortcuts()
+        self._update_window_title()
         layout.addLayout(toolbar)
 
         workspace = QSplitter(Qt.Orientation.Horizontal)
         workspace.setChildrenCollapsible(False)
         self.stage = Stage()
-        self.stage.pose_changed.connect(self.sync_rig_controls)
+        self.stage.pose_changed.connect(self._on_pose_changed)
+        self.stage.scene_changed.connect(self._mark_dirty)
         self.stage.setMinimumSize(500, 360)
         workspace.addWidget(self.stage)
         ai_scroll = QScrollArea()
