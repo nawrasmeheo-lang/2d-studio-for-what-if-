@@ -137,6 +137,7 @@ def _generate_character(brief_data: dict, root: Path, provider: str, resume: boo
         "head", "torso", "upper_arm_left", "forearm_left", "hand_left",
         "upper_arm_right", "forearm_right", "hand_right", "thigh_left",
         "shin_left", "foot_left", "thigh_right", "shin_right", "foot_right",
+        "hair_back", "hair_side", "hoodie_strings", "coat_tail", "scarf_tail", "loose_accessory",
     )
     part_descriptions = {
         "head": "head, neck and ears", "torso": "torso and pelvis",
@@ -147,11 +148,21 @@ def _generate_character(brief_data: dict, root: Path, provider: str, resume: boo
         "thigh_left": "left upper leg from hip to knee", "shin_left": "left lower leg from knee to ankle",
         "foot_left": "left foot", "thigh_right": "right upper leg from hip to knee",
         "shin_right": "right lower leg from knee to ankle", "foot_right": "right foot",
+        "hair_back": "the back locks of this character's hairstyle, with a clean attachment near the scalp and separated tapered tips",
+        "hair_side": "the side locks of this character's hairstyle, with a clean attachment near the temple and separated tapered tips",
+        "hoodie_strings": "the two loose hoodie drawstrings as a distinct transparent layer, attached at the neckline",
+        "coat_tail": "the lower loose tail panels of the character's coat, separated from the torso at the waist",
+        "scarf_tail": "the loose hanging tail of the character's scarf, attached at the neck",
+        "loose_accessory": "the character's loose hanging accessory or strap, attached at its natural shoulder or waist anchor",
     }
     for part in parts:
         path = package / "layers" / f"{part}.png"
-        bind_bone = LAYER_BINDINGS[part]
-        start_joint, end_joint = LAYER_LANDMARK_PAIRS[part]
+        bind_bone = LAYER_BINDINGS.get(part, {
+            "hair_back": "hair_back_1", "hair_side": "hair_side_1",
+            "hoodie_strings": "hoodie_string_1", "coat_tail": "coat_tail_1",
+            "scarf_tail": "scarf_tail_1", "loose_accessory": "accessory_1",
+        }[part])
+        start_joint, end_joint = LAYER_LANDMARK_PAIRS.get(part, ("neck", "neck"))
         prompt = (
             f"Create ONLY the {part_descriptions[part]} for this exact 2D animated character. "
             f"{identity} Output a single isolated RGBA PNG with a genuinely transparent background. "
