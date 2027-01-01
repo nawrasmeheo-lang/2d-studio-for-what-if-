@@ -40,4 +40,25 @@ class PlaybackTests(unittest.TestCase):
             self.assertEqual(len(list(Path(d).glob("frame_*.png"))),4)
             self.assertTrue((Path(d)/"sequence.json").exists())
 
+
+    def test_viseme_cue_is_forwarded_to_character_render(self):
+        class VisemeDummy(Dummy):
+            def __init__(self):
+                super().__init__()
+                self._viseme_parts = {"AA": object()}
+                self.rendered_viseme = None
+
+            def render(self, pose, size, quality, safe, expression, viseme):
+                self.rendered_viseme = viseme
+                from PIL import Image
+                return Image.new("RGBA", size, (255, 0, 0, 255))
+
+        character = VisemeDummy()
+        player = PerformancePlayer(character, phonemes=[
+            {"start": 0.25, "end": 0.5, "shape": "AA"}
+        ])
+        frame = player.frame(0.3, (16, 16))
+        self.assertEqual(character.rendered_viseme, "AA")
+        self.assertEqual(frame.getpixel((0, 0)), (255, 0, 0, 255))
+
 if __name__=="__main__":unittest.main()
