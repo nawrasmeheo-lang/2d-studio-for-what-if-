@@ -41,7 +41,7 @@ class CharacterImportTests(unittest.TestCase):
         names = {bone["name"] for bone in bones}
         self.assertIn("left_upper_leg", names)
         self.assertIn("right_lower_arm", names)
-        self.assertEqual(len(bones), 15)
+        self.assertEqual(len(bones), 27)  # 15 humanoid bones plus six two-bone secondary chains
 
     def test_bone_pivots_match_anatomical_landmarks(self):
         points = default_landmarks(200, 300)
