@@ -568,6 +568,7 @@ class Editor(QMainWindow):
         self.scene_keys[str(self.active_scene)] = self.keys
         self._refresh_timeline_tracks()
         self.seek(frame)
+        self._mark_dirty()
         self.statusBar().showMessage(f"Keyframe deleted at frame {frame}", 2500)
 
     def build_prop_panel(self, parent):
@@ -682,6 +683,7 @@ class Editor(QMainWindow):
         elif joint in self.stage.pose:
             self.stage.pose[joint][axis] = value
         self.stage.update()
+        self._mark_dirty()
 
     def load_rigged_character(self):
         path, _ = QFileDialog.getOpenFileName(self, 'Load layered Rig2D character', '', 'Character JSON (*.json)')
@@ -704,6 +706,7 @@ class Editor(QMainWindow):
             self.rig_note.setText('شخصية محمّلة: ' + str(len(actor.parts)) + ' طبقة / ' + str(len(actor.rig.bones)) + ' عظمة. أضف Keyframe لحفظ الحركة.')
             self.sync_rig_controls()
             self.stage.update()
+            self._mark_dirty()
             self.statusBar().showMessage('Layered character loaded', 3500)
         except Exception as exc:
             QMessageBox.critical(self, 'Character load failed', str(exc))
@@ -717,6 +720,7 @@ class Editor(QMainWindow):
         if path:
             self.stage.background_image = path
             self.stage.update()
+            self._mark_dirty()
 
     def refresh_prop_list(self):
         if not hasattr(self, 'prop_list'): return
@@ -748,6 +752,7 @@ class Editor(QMainWindow):
         if 0 <= index < len(self.stage.objects) and self.stage.objects[index].get('kind') == 'text':
             self.stage.objects[index]['text'] = self.object_text.text()
             self.stage.update()
+            self._mark_dirty()
             self.refresh_prop_list()
 
     def update_selected_prop_scale(self, value):
@@ -755,12 +760,14 @@ class Editor(QMainWindow):
         if 0 <= index < len(self.stage.objects):
             self.stage.objects[index]['scale'] = value / 100
             self.stage.update()
+            self._mark_dirty()
 
     def update_selected_prop_rotation(self, value):
         index = self.stage.selected_prop
         if 0 <= index < len(self.stage.objects):
             self.stage.objects[index]['rotation'] = value
             self.stage.update()
+            self._mark_dirty()
 
     def reorder_selected_prop(self, step):
         index = self.stage.selected_prop
@@ -769,6 +776,7 @@ class Editor(QMainWindow):
             self.stage.objects[index], self.stage.objects[target] = self.stage.objects[target], self.stage.objects[index]
             self.stage.selected_prop = target
             self.refresh_prop_list(); self.stage.update()
+            self._mark_dirty()
 
     def duplicate_selected_prop(self):
         index = self.stage.selected_prop
@@ -780,6 +788,7 @@ class Editor(QMainWindow):
             self.stage.selected_prop = index + 1
             self.sync_prop_controls(self.stage.selected_prop)
             self.stage.update()
+            self._mark_dirty()
 
     def delete_selected_prop(self):
         index = self.stage.selected_prop
@@ -788,10 +797,12 @@ class Editor(QMainWindow):
             self.stage.selected_prop = min(index, len(self.stage.objects) - 1)
             self.sync_prop_controls(self.stage.selected_prop)
             self.stage.update()
+            self._mark_dirty()
 
     def change_background(self, index):
         self.stage.background = self.background_choice.itemData(index)
         self.stage.update()
+        self._mark_dirty()
 
     def build_ai_panel(self, parent):
         render_group = QGroupBox("Pro Render — Direct2D / Direct3D 11 · MAX QUALITY")
@@ -1156,6 +1167,7 @@ class Editor(QMainWindow):
         self.status.setText(f"Frame {frame} / {self.frame_count}  ·  {len(self.keys)} keyframes")
         self.statusBar().showMessage(f"Keyframe added at frame {frame}", 2500)
         self._refresh_timeline_tracks()
+        self._mark_dirty()
     def seek(self, f):
         frames = sorted(self.keys)
         if frames:
@@ -1193,10 +1205,12 @@ class Editor(QMainWindow):
             self.timer.start(max(1, round(1000 / self.fps)))
     def tick(self):
         self.slider.setValue((self.slider.value() + 1) % (self.frame_count + 1))
-    def save(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Save project", "", "What If Project (*.whatif)")
+    def save(self, save_as=False):
+        path = self.project_path if self.project_path and not save_as else ""
         if not path:
-            return
+            path, _ = QFileDialog.getSaveFileName(self, "Save project", self.project_path or "", "What If Project (*.whatif)")
+        if not path:
+            return False
         project_path = Path(path).expanduser().resolve()
         if project_path.suffix.lower() != ".whatif":
             project_path = project_path.with_suffix(".whatif")
@@ -1251,18 +1265,25 @@ class Editor(QMainWindow):
                     shutil.copytree(texture_source, character_dir / "textures", dirs_exist_ok=True)
                 character_asset = (Path(asset_dir.name) / "character" / source_character.name).as_posix()
             data = {
-                "format": "what-if-studio", "version": 4, "character_asset": character_asset, "fps": self.fps,
+                "format": "what-if-studio", "version": 4, "character_asset": character_asset,
+                "scene_names": list(self.scene_catalog.names), "fps": self.fps,
                 "frame_count": self.frame_count, "active_scene": self.active_scene,
                 "pose": self.stage.pose, "scenes": packed_scenes,
             }
             project_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-            self.save_state.setText("●  PROJECT SAVED")
+            self.project_path = str(project_path)
+            self.is_dirty = False
+            self._update_window_title()
             self.statusBar().showMessage("Project and imported images saved together", 4000)
+            return True
         except (OSError, TypeError, ValueError) as exc:
             QMessageBox.critical(self, "Save failed", str(exc))
+            return False
 
     def load(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Open project", "", "What If Project (*.whatif)")
+        if not self._confirm_discard_changes():
+            return
+        path, _ = QFileDialog.getOpenFileName(self, "Open project", self.project_path or "", "What If Project (*.whatif)")
         if not path: return
         try:
             data = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -1274,6 +1295,14 @@ class Editor(QMainWindow):
             scenes = {}
             raw_scenes = data.get("scenes", {})
             if not isinstance(raw_scenes, dict): raise ValueError("Invalid scene data")
+            scene_count = max([int(key) + 1 for key in raw_scenes] + [3])
+            saved_names = data.get("scene_names")
+            if not isinstance(saved_names, list) or len(saved_names) != scene_count:
+                saved_names = [f"Scene {index + 1:02d}" for index in range(scene_count)]
+            from rig2d.studio_workspace import SceneCatalog
+            self.scene_catalog = SceneCatalog(saved_names)
+            selected_scene = max(0, min(int(data.get("active_scene", 0)), scene_count - 1))
+            self._rebuild_scene_selector(selected_scene)
             for scene, payload in raw_scenes.items():
                 raw_keys = payload.get("keys", {}) if isinstance(payload, dict) else {}
                 if not isinstance(raw_keys, dict): raise ValueError("Invalid keyframes")
@@ -1349,6 +1378,9 @@ class Editor(QMainWindow):
             self.stage.update()
             self.slider.setValue(0)
             self.seek(0)
+            self.project_path = str(Path(path).resolve())
+            self.is_dirty = False
+            self._update_window_title()
             self.save_state.setText("●  PROJECT LOADED")
         except (OSError, json.JSONDecodeError, TypeError, ValueError, KeyError) as exc:
             QMessageBox.critical(self, "Open failed", str(exc))
