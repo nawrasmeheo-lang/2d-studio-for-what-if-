@@ -333,3 +333,8 @@ is needed.
 
 New module tests cover audio file generation, event timing and rendered mouth
 pose changes. A full live TTS run still requires configured provider credentials.
+
+
+### Automatic episode subtitles (fourth production stage)
+
+The long-form story exporter now writes an SRT subtitle file beside the MP4. It combines dialogue from each shot on the full episode timeline, preserves speaker labels, sorts cues by start time, and validates that every cue stays within its source shot. The subtitle file is a sidecar asset; it is not burned into the MP4 image.
