@@ -21,7 +21,7 @@ def iter_scene_frames(session,duration,fps,camera_at,viewport,plan_at=None,quali
         frame=session.frame(t,camera,viewport,plan,quality,safe,background)
         yield frame.convert("RGB")
 
-def export_session_mp4(session,output,duration,fps,camera_at,viewport,plan_at=None,dialogue=(),music=None,quality=4,safe=True):
+def export_session_mp4(session,output,duration,fps,camera_at,viewport,plan_at=None,dialogue=(),music=None,quality=4,safe=True,effects=(),music_volume=.16,duck_music=True):
     ffmpeg=shutil.which("ffmpeg")
     if not ffmpeg: raise RuntimeError("FFmpeg is required on PATH")
     w,h=viewport
@@ -59,8 +59,8 @@ def export_session_mp4(session,output,duration,fps,camera_at,viewport,plan_at=No
             if proc.poll() is None: proc.kill()
             proc.wait()
             raise
-        if dialogue or music:
-            mux_audio_track(silent,output,duration,dialogue,music)
+        if dialogue or music or effects:
+            mux_audio_track(silent,output,duration,dialogue,music,effects,music_volume,duck_music)
         else:
             shutil.copyfile(silent,output)
     return {"path":str(output),"frames":count,"fps":fps,"duration":count/fps,"size":viewport}
