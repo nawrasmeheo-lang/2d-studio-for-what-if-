@@ -82,6 +82,8 @@ class MotionController:
         """
         if not isfinite(ground_y):
             raise ValueError("invalid ground height")
+        events = tuple(events)
+        cues = tuple(cues)
         pose = self.sample(t, events, cues)
         state = dict(contact_state or {})
         contacts = {}
@@ -99,7 +101,10 @@ class MotionController:
                           if self.rig.bones[name].parent is None), None)
         if root_name is None:
             return pose, {}
-        phase = 2. * pi * t * (1.5 + 1.2 * channels.get("run", 0.))
+        active_starts = [event.start for event in events
+                         if event.name in ("walk", "run") and event.weight(t) > 0.]
+        elapsed = t - max(active_starts, default=0.)
+        phase = 2. * pi * elapsed * (1.5 + 1.2 * channels.get("run", 0.))
         corrections = []
         for name, offset in (("left_foot", 0.), ("right_foot", pi)):
             if name not in self.rig.bones:
