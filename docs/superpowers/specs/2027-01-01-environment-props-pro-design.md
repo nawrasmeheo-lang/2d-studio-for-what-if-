@@ -52,3 +52,7 @@ Keep the contribution-based extension. Provide generation modes for scene dressi
 
 ## Quality bar
 Unit tests cover schema validation, safe paths, event sampling, camera rendering and depth ordering, recipes, construction dependencies and deterministic resume. CI must be inspected before claims. Live AI output requires separate visual verification.
+
+## Automatic story integration
+
+The AI storyboard can emit named prop actions. World generation includes those required prop names and requested visual states in each location's prop-generation context. The generated environment must contain the required props/states or generation fails explicitly. The story adapter resolves named actions to prop IDs and emits timed scene-manifest events. Shot retiming scales prop event start/end times with all other timed data.
