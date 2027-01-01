@@ -22,7 +22,7 @@ REQUIRED_LAYERS = (
     "upper_arm_right", "forearm_right", "hand_right", "thigh_left",
     "shin_left", "foot_left", "thigh_right", "shin_right", "foot_right",
 )
-OPTIONAL_LAYERS = ("eyes", "eyebrows", "mouth", "hair_front")
+OPTIONAL_LAYERS = ("eyes", "eyebrows", "mouth", "hair_front", "hair_back", "hair_side", "hoodie_strings", "coat_tail", "scarf_tail", "loose_accessory")
 FACE_FEATURES = ("eyes", "eyebrows", "mouth")
 FACE_VARIANT_LAYERS = tuple(f"{feature}_{expression}" for expression in EXPRESSIONS for feature in FACE_FEATURES)
 
@@ -294,7 +294,7 @@ OUTPUT C — ANIMATION SOURCE PARTS:
 Create separate RGBA transparent PNG layers, all registered to the same
 canvas of {brief.canvas[0]}x{brief.canvas[1]} pixels and the same character
 coordinate system. Required parts: {", ".join(REQUIRED_LAYERS)}.
-When possible, also deliver separate optional face layers: {", ".join(OPTIONAL_LAYERS)}
+When possible, also deliver separate optional face layers and secondary-motion cloth/hair/accessory layers: {", ".join(OPTIONAL_LAYERS)}
 For facial animation, deliver eyes, eyebrows and mouth as separate RGBA
 transparent layers for EVERY expression, named: {", ".join(FACE_VARIANT_LAYERS)}.
 Each variant must align exactly to the same canvas and head landmarks.
@@ -353,6 +353,8 @@ def build_generation_request(brief: CharacterBrief, character_id: str) -> dict[s
             "All views must depict the same character identity.",
             "Joint landmarks must be measured on the shared front-view canvas.",
             "Optional face layers are separate transparent overlays bound to the head.",
+            "Hair back/side, hoodie strings, coat tails, scarf tails and loose accessories must be separate transparent layers when present; never merge them into torso or head.",
+            "Secondary-motion parts must include overlap at their attachment point and be aligned to the same canvas.",
             "Keep the original generated references for visual quality review.",
         ],
     }
