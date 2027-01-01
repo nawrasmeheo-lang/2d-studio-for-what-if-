@@ -11,6 +11,7 @@ from plan_story import plan_story
 from produce_scene import produce_manifest
 from rig2d.dialogue_audio import synthesize_manifest_dialogue
 from rig2d.audio_engine_bridge import mux_audio_track
+from rig2d.procedural_audio import generate_music, scene_effect_tracks
 
 
 MAX_SHOT_SECONDS = 12.0
@@ -76,11 +77,13 @@ def produce_story(story_path, environment, character, output, fps=24,
             _retime_manifest(Path(manifest_path), shot_duration)
     shot_paths = []
     dialogue_tracks = []
+    effect_tracks = []
     shot_offset = 0.0
     dialogue_dir = output.with_name(output.stem + ".dialogue")
     for index, manifest in enumerate(manifests, start=1):
         scene_data = json.loads(Path(manifest).read_text(encoding="utf-8"))
         shot_length = float(scene_data.get("duration", seconds_per_scene))
+        effect_tracks.extend(scene_effect_tracks(manifest, output.with_name(output.stem + ".effects"), shot_offset))
         dialogue_tracks.extend(synthesize_manifest_dialogue(
             manifest, dialogue_dir, provider_mode=tts_provider,
             shot_offset=shot_offset, fps=fps, default_provider=ai_provider))
@@ -109,14 +112,22 @@ def produce_story(story_path, environment, character, output, fps=24,
             for path in shot_paths:
                 path.unlink(missing_ok=True)
     audio_tracks = list(dialogue_tracks)
+    music_path = output.with_name(output.stem + ".music.wav")
+    mood = "calm"
+    if manifests:
+        first_data = json.loads(Path(manifests[0]).read_text(encoding="utf-8"))
+        mood = first_data.get("metadata", {}).get("mood", "calm")
+    generate_music(shot_offset, music_path, mood)
     if narration:
         narration_path = Path(narration).resolve()
         if not narration_path.is_file():
             raise FileNotFoundError(f"narration audio not found: {narration_path}")
         audio_tracks.append((narration_path, 0.0))
-    if audio_tracks:
+    if audio_tracks or effect_tracks or music_path.is_file():
         muxed = output.with_name(output.stem + ".with-audio" + output.suffix)
-        mux_audio_track(output, muxed, shot_offset, audio_tracks)
+        mux_audio_track(output, muxed, shot_offset, audio_tracks,
+                        music=music_path, effects=effect_tracks,
+                        music_volume=.12, duck_music=True)
         muxed.replace(output)
     actual_duration = (float(target_duration_seconds) if target_duration_seconds is not None
                        else len(manifests) * float(seconds_per_scene))
@@ -124,7 +135,8 @@ def produce_story(story_path, environment, character, output, fps=24,
             "duration_seconds": actual_duration,
             "target_duration_seconds": target_duration_seconds,
             "narration": str(Path(narration).resolve()) if narration else None,
-            "dialogue_lines": len(dialogue_tracks), "tts_provider_mode": tts_provider}
+            "dialogue_lines": len(dialogue_tracks), "sound_effects": len(effect_tracks),
+            "music": str(music_path), "tts_provider_mode": tts_provider}
 
 
 def main():
