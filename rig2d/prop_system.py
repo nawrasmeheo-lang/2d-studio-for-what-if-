@@ -89,9 +89,9 @@ def _lerp(start, end, amount):
     return tuple(a + (b - a) * amount for a, b in zip(start, end))
 
 
-def _sample_transform(initial, events, time, action, attribute):
+def _sample_transform(initial, events, time, actions, attribute):
     candidates = [(index, event) for index, event in enumerate(events)
-                  if event.action == action and event.start <= time]
+                  if event.action in actions and event.start <= time]
     if not candidates:
         return initial
     index, selected = max(candidates, key=lambda pair: (pair[1].start, pair[0]))
@@ -135,17 +135,9 @@ def sample_prop_poses(props, events, time):
         position_events = [event for event in own_events if event.action in ("move", "drop")]
         rotation_events = [event for event in own_events if event.action == "rotate"]
         scale_events = [event for event in own_events if event.action == "scale"]
-        position = _sample_transform(prop.position, position_events, time, "move", "position")
-        # Drop is an instantaneous move; it participates in the same ordered channel.
-        if position_events:
-            selected = max(((i, e) for i, e in enumerate(position_events) if e.start <= time),
-                           key=lambda pair: (pair[1].start, pair[0]), default=None)
-            if selected and selected[1].action == "drop":
-                position = selected[1].position
-            elif selected:
-                position = _sample_transform(prop.position, position_events, time, "move", "position")
-        rotation = _sample_transform(prop.rotation, rotation_events, time, "rotate", "rotation")
-        scale = _sample_transform(1.0, scale_events, time, "scale", "scale")
+        position = _sample_transform(prop.position, position_events, time, {"move", "drop"}, "position")
+        rotation = _sample_transform(prop.rotation, rotation_events, time, {"rotate"}, "rotation")
+        scale = _sample_transform(1.0, scale_events, time, {"scale"}, "scale")
 
         discrete = [(index, event) for index, event in own if event.start <= time]
         discrete.sort(key=lambda pair: (pair[1].start, pair[0]))
