@@ -1,27 +1,24 @@
-"""Camera-aware environment compositor. Pillow is the raster backend."""
+"""Camera-aware environment compositor, including independently addressable props."""
 from math import isfinite
+
 from PIL import Image
+
 from .camera2d import CameraState
 from .environment import Environment
 from .environment_render import EnvironmentRenderer
 
 
 def render_camera(renderer, environment, camera, viewport,
-                  background=(0, 0, 0, 0), resample=Image.Resampling.BICUBIC):
-    """Render a viewport using world-space camera center and layer parallax.
-
-    At zoom=1, a layer at depth=1 follows camera translation fully;
-    depth=0 remains screen-relative under translation. Zoom is applied
-    around the viewport center. Transparent outside pixels use background.
-    """
+                  background=(0, 0, 0, 0), resample=Image.Resampling.BICUBIC,
+                  prop_poses=()):
+    """Render environment layers and props using world-space camera coordinates."""
     if not isinstance(renderer, EnvironmentRenderer):
         raise TypeError("renderer required")
     if not isinstance(environment, Environment):
         raise TypeError("environment required")
     if not isinstance(camera, CameraState):
         raise TypeError("camera required")
-    if (len(viewport) != 2 or any(type(v) is not int or v <= 0
-                                  for v in viewport)):
+    if (len(viewport) != 2 or any(type(v) != int or v <= 0 for v in viewport)):
         raise ValueError("viewport must contain two positive integers")
     width, height = viewport
     cx, cy = camera.center
@@ -32,10 +29,8 @@ def render_camera(renderer, environment, camera, viewport,
         if layer.opacity == 0:
             continue
         source = renderer.image(layer.asset)
-        # Camera translation is relative to the environment center.
         ox = layer.offset[0] - (cx - ex) * layer.depth
         oy = layer.offset[1] - (cy - ey) * layer.depth
-        # Inverse mapping: screen pixel -> source pixel.
         matrix = (1 / z, 0, ex - width / (2*z) - ox,
                   0, 1 / z, ey - height / (2*z) - oy)
         if not all(isfinite(v) for v in matrix):
@@ -43,7 +38,30 @@ def render_camera(renderer, environment, camera, viewport,
         frame = source.transform(viewport, Image.Transform.AFFINE,
                                  matrix, resample=resample)
         if layer.opacity != 1:
-            frame.putalpha(frame.getchannel("A").point(
-                lambda a: round(a * layer.opacity)))
+            frame.putalpha(frame.getchannel("A").point(lambda a: round(a * layer.opacity)))
         out.alpha_composite(frame)
+
+    props_by_id = {prop.id: prop for prop in environment.props}
+    if prop_poses:
+        if not all(getattr(pose, "prop_id", None) in props_by_id for pose in prop_poses):
+            raise ValueError("prop pose references unknown environment prop")
+        for pose in sorted(prop_poses, key=lambda item: props_by_id[item.prop_id].depth):
+            if not pose.visible or pose.opacity <= 0:
+                continue
+            prop = props_by_id[pose.prop_id]
+            source = renderer.image(pose.asset)
+            target_size = (max(1, round(prop.size[0] * pose.scale * z)),
+                           max(1, round(prop.size[1] * pose.scale * z)))
+            sprite = source.resize(target_size, Image.Resampling.LANCZOS)
+            if pose.rotation:
+                sprite = sprite.rotate(-pose.rotation, resample=Image.Resampling.BICUBIC, expand=True)
+            if pose.opacity != 1:
+                sprite.putalpha(sprite.getchannel("A").point(
+                    lambda alpha: round(alpha * pose.opacity)))
+            screen_x = width / 2 + (pose.position[0] - ex - (cx - ex) * prop.depth) * z
+            screen_y = height / 2 + (pose.position[1] - ey - (cy - ey) * prop.depth) * z
+            if not isfinite(screen_x) or not isfinite(screen_y):
+                raise ValueError("prop camera transform overflow")
+            out.alpha_composite(sprite, (round(screen_x - sprite.width / 2),
+                                         round(screen_y - sprite.height / 2)))
     return out
