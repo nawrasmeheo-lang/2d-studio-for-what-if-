@@ -1,0 +1,241 @@
+"""Generate and import the character and environment assets for a story plan.
+
+The workflow is resumable at individual PNG boundaries. It deliberately keeps
+image generation separate from the existing Rig2D importer so failed provider
+calls never leave a half-written character.json or environment manifest.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from pathlib import Path
+
+from PIL import Image
+
+from .ai_text import generate_json
+from .ai_images import generate_image
+from .character_generation import CharacterBrief, write_generation_request
+from .character_import import import_character_package
+from .character_identity import create_identity_lock
+from .story_plan import load_story_plan
+
+
+def _slug(value: str) -> str:
+    result = re.sub(r"[^a-zA-Z0-9_-]+", "-", value.strip()).strip("-_").lower()
+    return result[:48] or "asset"
+
+
+def _valid_png(path: Path, *, transparent: bool = False) -> bool:
+    if not path.is_file():
+        return False
+    try:
+        with Image.open(path) as image:
+            image.load()
+            if image.format != "PNG" or image.width < 64 or image.height < 64:
+                return False
+            if transparent and image.convert("RGBA").getchannel("A").getextrema()[0] != 0:
+                return False
+        return True
+    except Exception:
+        return False
+
+
+def _character_briefs(plan: dict, provider: str, output: Path, resume: bool) -> list[dict]:
+    fingerprint = hashlib.sha256(plan["story"].encode("utf-8")).hexdigest()
+    cache = output / "character_briefs.json"
+    if resume and cache.is_file():
+        try:
+            saved = json.loads(cache.read_text(encoding="utf-8"))
+            if saved.get("story_sha256") == fingerprint and saved.get("provider") == provider:
+                values = saved.get("characters")
+                if isinstance(values, list) and {x.get("name") for x in values} == {
+                    x["name"] for x in plan["characters"]
+                }:
+                    return values
+        except (OSError, ValueError, TypeError):
+            pass
+    names = [entry["name"] for entry in plan["characters"]]
+    prompt = f"""Design a coherent cast of original 2D animated feature-film characters.
+Return JSON only: {{ "characters": [ ... ] }}.
+Return exactly one object for every name below, preserving each name verbatim.
+Each object must include name, description, visual_style, age_range, body_type,
+costume, palette (array of 3-6 color names), distinguishing_features (array),
+and avoid (array). Make each character visually distinct, practical to animate,
+and consistent with the story. Do not invent extra cast members.
+STORY:
+{plan["story"]}
+SCENE CONTEXT:
+{json.dumps(plan["scenes"], ensure_ascii=False)[:18000]}
+EXACT CHARACTER NAMES:
+{json.dumps(names, ensure_ascii=False)}
+"""
+    result = generate_json(prompt, provider=provider)
+    values = result.get("characters")
+    if not isinstance(values, list) or {x.get("name") for x in values if isinstance(x, dict)} != set(names):
+        raise ValueError("AI character design must return exactly the named story characters")
+    for item in values:
+        for key in ("description", "visual_style", "age_range", "body_type", "costume"):
+            if not isinstance(item.get(key), str) or not item[key].strip():
+                raise ValueError(f"AI character brief {item.get('name')} is missing {key}")
+        for key in ("palette", "distinguishing_features", "avoid"):
+            if not isinstance(item.get(key), list) or not all(isinstance(v, str) for v in item[key]):
+                raise ValueError(f"AI character brief {item['name']} has invalid {key}")
+    cache.write_text(json.dumps({"story_sha256": fingerprint, "provider": provider,
+                                 "characters": values}, ensure_ascii=False, indent=2), encoding="utf-8")
+    return values
+
+
+def _generate_or_resume(prompt: str, path: Path, provider: str, *, transparent: bool,
+                        resume: bool) -> None:
+    if resume and _valid_png(path, transparent=transparent):
+        return
+    generate_image(prompt, path, provider=provider, size="1024x1024",
+                   transparent_background=transparent)
+    if not _valid_png(path, transparent=transparent):
+        raise ValueError(
+            f"Generated asset {path.name} is not a valid {'transparent ' if transparent else ''}PNG. "
+            "The provider must return a real PNG with the requested alpha channel."
+        )
+
+
+def _generate_character(brief_data: dict, root: Path, provider: str, resume: bool) -> Path:
+    name = brief_data["name"]
+    character_id = _slug(name)
+    brief = CharacterBrief(
+        name=name, description=brief_data["description"],
+        visual_style=brief_data["visual_style"], age_range=brief_data["age_range"],
+        body_type=brief_data["body_type"], costume=brief_data["costume"],
+        palette=tuple(brief_data["palette"]),
+        distinguishing_features=tuple(brief_data["distinguishing_features"]),
+        avoid=tuple(brief_data["avoid"]), canvas=(1024, 1024),
+    )
+    package = root / "characters" / character_id
+    request = write_generation_request(brief, character_id, package)
+    identity = (
+        f"Character identity: {name}. {brief.description}. Body: {brief.body_type}. "
+        f"Costume: {brief.costume}. Palette: {', '.join(brief.palette)}. "
+        f"Distinctive traits: {', '.join(brief.distinguishing_features)}. "
+        f"Style: {brief.visual_style}. Preserve these exact identity traits."
+    )
+    files = {}
+    for view in ("front", "three_quarter", "side", "back"):
+        path = package / "references" / "views" / f"{view}.png"
+        prompt = (
+            f"Create one full-body orthographic {view.replace('_', ' ')} view of this single "
+            f"original 2D animation character. {identity} Neutral standing pose, full figure "
+            "inside frame, plain neutral background, no text, no watermark, no extra characters. "
+            "Keep the same head shape, proportions, costume, markings and colors."
+        )
+        _generate_or_resume(prompt, path, provider, transparent=False, resume=resume)
+        files[f"view:{view}"] = path.relative_to(package).as_posix()
+    parts = (
+        "head", "torso", "upper_arm_left", "forearm_left", "hand_left",
+        "upper_arm_right", "forearm_right", "hand_right", "thigh_left",
+        "shin_left", "foot_left", "thigh_right", "shin_right", "foot_right",
+    )
+    part_descriptions = {
+        "head": "head, neck and ears", "torso": "torso and pelvis",
+        "upper_arm_left": "left upper arm from shoulder to elbow",
+        "forearm_left": "left forearm from elbow to wrist", "hand_left": "left hand",
+        "upper_arm_right": "right upper arm from shoulder to elbow",
+        "forearm_right": "right forearm from elbow to wrist", "hand_right": "right hand",
+        "thigh_left": "left upper leg from hip to knee", "shin_left": "left lower leg from knee to ankle",
+        "foot_left": "left foot", "thigh_right": "right upper leg from hip to knee",
+        "shin_right": "right lower leg from knee to ankle", "foot_right": "right foot",
+    }
+    for part in parts:
+        path = package / "layers" / f"{part}.png"
+        prompt = (
+            f"Create ONLY the {part_descriptions[part]} for this exact 2D animated character. "
+            f"{identity} Output a single isolated RGBA PNG with a genuinely transparent background. "
+            "Use a 1024x1024 canvas. Keep the part in its anatomically correct position on a "
+            "shared full-character coordinate sheet: head at upper center, torso center, arms "
+            "beside torso, legs below pelvis. Include hidden overlap at the joint ends. No other "
+            "body parts, no scenery, no shadow, no floor, no text, no border. The visible part "
+            "must occupy only its own area; all other pixels must have alpha zero."
+        )
+        _generate_or_resume(prompt, path, provider, transparent=True, resume=resume)
+        files[f"layer:{part}"] = path.relative_to(package).as_posix()
+    manifest = {
+        "schema_version": 1, "character_id": character_id,
+        "identity_lock": {
+            "name": name, "description": brief.description,
+            "palette": list(brief.palette),
+            "distinguishing_features": list(brief.distinguishing_features),
+        },
+        "files": files,
+    }
+    manifest_path = package / "character_manifest.json"
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    output = package / "character.json"
+    import_character_package(package, output, step=6)
+    return output
+
+
+def _generate_environment(location: str, scenes: list[dict], root: Path,
+                          provider: str, resume: bool) -> Path:
+    folder = root / "environments" / _slug(location)
+    folder.mkdir(parents=True, exist_ok=True)
+    details = [
+        scene.get("visual_prompt", "") for scene in scenes
+        if scene.get("location") == location
+    ]
+    prompt = (
+        f"Create a cinematic 2D animated feature-film environment background for: {location}. "
+        f"Visual story context: {'; '.join(details[:8])}. "
+        "Wide 16:9 composition, no characters, no creatures, no text, no watermark. "
+        "Clear foreground, middle ground and distant background, coherent perspective, "
+        "readable silhouettes and lighting suitable for compositing animated characters."
+    )
+    image_path = folder / "background.png"
+    _generate_or_resume(prompt, image_path, provider, transparent=False, resume=resume)
+    manifest = {
+        "version": 1, "size": [1920, 1080],
+        "layers": [{"asset": "background.png", "depth": 1.0}],
+        "anchors": {
+            "center": [960.0, 820.0], "left": [480.0, 820.0],
+            "right": [1440.0, 820.0],
+        },
+    }
+    path = folder / "environment.json"
+    path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    return path
+
+
+def generate_character_world(story_plan_path: str | Path, output_dir: str | Path, *,
+                             provider: str = "openai", resume: bool = True) -> dict:
+    """Generate character concept/rig packages and scene environments from a story plan."""
+    if provider not in {"openai", "gemini"}:
+        raise ValueError("provider must be openai or gemini")
+    plan = load_story_plan(story_plan_path)
+    root = Path(output_dir).expanduser().resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    briefs = _character_briefs(plan, provider, root, resume)
+    character_assets = {}
+    for brief in briefs:
+        asset = _generate_character(brief, root, provider, resume)
+        lock = create_identity_lock(
+            brief["name"], asset.relative_to(root).as_posix(), root
+        )
+        character_assets[brief["name"]] = lock
+    environments = {}
+    for location in plan["locations"]:
+        path = _generate_environment(location, plan["scenes"], root, provider, resume)
+        environments[location] = path.relative_to(root).as_posix()
+    roster_path = root / "character_roster.json"
+    roster_path.write_text(json.dumps(character_assets, ensure_ascii=False, indent=2), encoding="utf-8")
+    result = {
+        "story_plan": str(Path(story_plan_path).resolve()),
+        "provider": provider,
+        "characters": {name: value["asset"] for name, value in character_assets.items()},
+        "character_roster": str(roster_path),
+        "environments": environments,
+        "output_dir": str(root),
+        "resume_enabled": resume,
+        "note": "Image-model layer alignment and anatomy still require visual review before final film export.",
+    }
+    (root / "world_manifest.json").write_text(
+        json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    return result
