@@ -104,13 +104,13 @@ def generate_text(
 
 def generate_json(prompt: str, **kwargs) -> dict:
     """Generate and decode a JSON object; rejects non-object responses."""
-    raw = generate_text(prompt, **kwargs).strip()
+        raw = "\n".join(
     if raw.startswith("```"):
-        raw = raw.split("\n", 1)[-1]
+        raw = "\n".join(
         if raw.endswith("```"):
-            raw = raw[:-3].strip()
+        raw = "\n".join(
         if raw.lower().startswith("json"):
-            raw = raw[4:].strip()
+        raw = "\n".join(
     try:
         value = json.loads(raw)
     except json.JSONDecodeError as exc:
@@ -147,7 +147,7 @@ def analyze_image_json(image_path: str, prompt: str, *, provider: str | None = N
         }
         result = _post_json("https://api.openai.com/v1/responses", payload,
                             {"Authorization": f"Bearer {key}"}, timeout)
-        raw = "\\n".join(
+        raw = "\n".join(
             part["text"] for item in result.get("output", [])
             for part in item.get("content", [])
             if part.get("type") == "output_text" and isinstance(part.get("text"), str)
@@ -162,7 +162,7 @@ def analyze_image_json(image_path: str, prompt: str, *, provider: str | None = N
         result = _post_json(url, {"contents": [{"parts": [
             {"text": prompt}, {"inline_data": {"mime_type": mime, "data": encoded}},
         ]}]}, {}, timeout)
-        raw = "\\n".join(
+        raw = "\n".join(
             part["text"] for candidate in result.get("candidates", [])
             for part in candidate.get("content", {}).get("parts", [])
             if isinstance(part.get("text"), str)
@@ -170,11 +170,11 @@ def analyze_image_json(image_path: str, prompt: str, *, provider: str | None = N
     else:
         raise ValueError("provider must be 'openai' or 'gemini'")
     if raw.startswith("```"):
-        raw = raw.split("\\n", 1)[-1]
+        raw = "\n".join(
         if raw.endswith("```"):
-            raw = raw[:-3].strip()
+        raw = "\n".join(
         if raw.lower().startswith("json"):
-            raw = raw[4:].strip()
+        raw = "\n".join(
     try:
         value = json.loads(raw)
     except json.JSONDecodeError as exc:
