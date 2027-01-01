@@ -255,8 +255,16 @@ def generate_character_world(story_plan_path: str | Path, output_dir: str | Path
         path = _generate_environment(location, plan["scenes"], root, provider, resume)
         environments[location] = path.relative_to(root).as_posix()
         if generate_props:
-            context = "; ".join(scene.get("visual_prompt", "") for scene in plan["scenes"]
-                                if scene.get("location") == location)
+            context_parts = []
+            for scene in plan["scenes"]:
+                if scene.get("location") != location:
+                    continue
+                context_parts.append(scene.get("visual_prompt", ""))
+                if scene.get("prop_events"):
+                    context_parts.append("Required prop actions: " + json.dumps(
+                        scene["prop_events"], ensure_ascii=False
+                    ))
+            context = "; ".join(part for part in context_parts if part)
             generated = generate_environment_props(
                 path, context or ("A story location: " + location), provider=provider,
                 max_props=max_props_per_environment, resume=resume, mode=prop_mode,
