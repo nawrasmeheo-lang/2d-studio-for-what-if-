@@ -7,6 +7,7 @@ from .face_animation import ExpressionEvent
 from .secondary_rig import ChainBinding
 from .viseme_alignment import VISEME_SHAPES
 from .prop_system import PropEvent
+from .actor_ik import IKTargetEvent
 
 def point(value):
     if len(value)!=2 or not all(isfinite(v) for v in value):
@@ -25,6 +26,9 @@ class Actor:
     chain_bindings: tuple = ()
     position: tuple | None = None
     phonemes: tuple = ()
+    ik_events: tuple = ()
+    attachment_points: dict = field(default_factory=dict)
+    character_name: str | None = None
     def __post_init__(self):
         if not all(isinstance(v,str) and v for v in (self.id,self.asset,self.anchor)):
             raise ValueError("actor id, asset and anchor required")
@@ -38,6 +42,21 @@ class Actor:
             raise TypeError("actor face_events must contain ExpressionEvent objects")
         if not all(isinstance(binding,ChainBinding) for binding in self.chain_bindings):
             raise TypeError("actor chain_bindings must contain ChainBinding objects")
+        if not all(isinstance(event, IKTargetEvent) for event in self.ik_events):
+            raise TypeError("actor ik_events must contain IKTargetEvent objects")
+        if self.character_name is not None and (
+                not isinstance(self.character_name, str) or not self.character_name.strip()):
+            raise ValueError("character_name must be a non-empty string")
+        if not isinstance(self.attachment_points, dict):
+            raise TypeError("attachment_points must be a mapping")
+        for name, spec in self.attachment_points.items():
+            if not isinstance(name, str) or not name or not isinstance(spec, (tuple, list)) or len(spec) != 2:
+                raise ValueError("invalid actor attachment point")
+            bone, offset = spec
+            if not isinstance(bone, str) or not bone or not isinstance(offset, (tuple, list)) or len(offset) != 2:
+                raise ValueError("invalid actor attachment bone or offset")
+            if not all(isfinite(value) for value in offset):
+                raise ValueError("invalid actor attachment offset")
         for cue in self.phonemes:
             if not isinstance(cue, dict) or not isinstance(cue.get("shape"), str):
                 raise TypeError("actor phonemes must contain viseme cue objects")
@@ -85,3 +104,5 @@ class Scene:
                 raise ValueError("actor face event outside scene duration")
             if any(cue["end"] > self.duration for cue in actor.phonemes):
                 raise ValueError("actor viseme outside scene duration")
+            if any(event.end > self.duration for event in actor.ik_events):
+                raise ValueError("actor IK event outside scene duration")
