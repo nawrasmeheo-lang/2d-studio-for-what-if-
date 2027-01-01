@@ -67,6 +67,23 @@ class ReferenceMotionTests(unittest.TestCase):
         self.assertLess(event.weight(2.98), event.weight(2.7))
         self.assertAlmostEqual(event.weight(2.), 1., places=7)
 
+    def test_locomotion_phase_is_relative_to_event_start(self):
+        first = MotionEvent(0, 1, "walk", fade_in=.01, fade_out=.01)
+        delayed = MotionEvent(.5, 1.5, "walk", fade_in=.01, fade_out=.01)
+        a = self.controller.sample(.3, (first,))
+        b = self.controller.sample(.8, (delayed,))
+        self.assertAlmostEqual(a["left_upper_leg"].rotation,
+                               b["left_upper_leg"].rotation, places=10)
+        self.assertAlmostEqual(a["torso"].rotation, b["torso"].rotation, places=10)
+        self.assertAlmostEqual(a["torso"].x, b["torso"].x, places=10)
+
+    def test_locomotion_moves_torso_weight_between_support_sides(self):
+        event = MotionEvent(0, 2, "walk", fade_in=.01, fade_out=.01)
+        left_shift = self.controller.sample(1 / 6, (event,))["torso"].x
+        right_shift = self.controller.sample(.5, (event,))["torso"].x
+        self.assertGreater(left_shift, 0.)
+        self.assertLess(right_shift, 0.)
+
     def test_attack_has_anticipation_strike_and_follow_through(self):
         event = MotionEvent(0, 1, "attack", fade_in=.02, fade_out=.02)
         windup = self.controller.sample(.12, (event,))
