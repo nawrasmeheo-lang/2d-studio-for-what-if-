@@ -364,3 +364,5 @@ The `addons/environment-props` extension can populate an existing `environment.j
 ## Environment Props Pro
 
 The Environment Props Pro addon creates standalone, story-aware objects and modular building kits. Props are first-class environment data with world position, size, depth, interaction metadata, optional visual states and attachment points. Timed prop events render through the existing camera pipeline. The new construction module provides inventory, atomic recipes, grid-snapped blueprints and dependency-aware staged placement. See [Environment Props Pro](docs/ENVIRONMENT_PROPS_PRO.md).
+
+The story-to-world workflow automatically generates these props for each environment by default, and the AI storyboard can author timed prop actions that are resolved into scene manifests. Use `generate_character_world.py --no-props` to opt out, `--max-props-per-environment` to tune the object budget, or `--prop-mode building` for a required modular building blueprint.
