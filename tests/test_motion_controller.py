@@ -38,6 +38,17 @@ class ReferenceMotionTests(unittest.TestCase):
         self.assertNotEqual(poses["point"]["right_upper_arm"].rotation,
                             poses["block"]["right_upper_arm"].rotation)
 
+    def test_jump_land_and_get_up_use_full_body_counterposes(self):
+        jump = self.controller.sample(.5, (MotionEvent(0, 1, "jump"),))
+        land = self.controller.sample(.5, (MotionEvent(0, 1, "land"),))
+        get_up = self.controller.sample(.5, (MotionEvent(0, 1, "get_up"),))
+        rest = self.controller.sample(.5)
+        self.assertLess(jump["left_upper_arm"].rotation, rest["left_upper_arm"].rotation)
+        self.assertGreater(jump["right_upper_arm"].rotation, rest["right_upper_arm"].rotation)
+        self.assertLess(land["root"].sy, rest["root"].sy)
+        self.assertNotEqual(get_up["left_upper_arm"].rotation, rest["left_upper_arm"].rotation)
+        self.assertNotEqual(get_up["right_upper_arm"].rotation, rest["right_upper_arm"].rotation)
+
     def test_walk_and_run_keep_signed_travel_and_loop_motion(self):
         walk = self.controller.sample(.5, (MotionEvent(0, 1, "walk", .8, -100),))
         run = self.controller.sample(.5, (MotionEvent(0, 1, "run", .8, -100),))
