@@ -174,7 +174,8 @@ LANDMARK_MEANINGS = {
 }
 
 
-def build_rig_reference_prompt(canvas: tuple[int, int] = (1024, 1024),\n                              visual_style: str | None = None) -> str:
+def build_rig_reference_prompt(canvas: tuple[int, int] = (1024, 1024),
+                              visual_style: str | None = None) -> str:
     """Reusable visual/structural contract for images and text-based character generation."""
     lines = [
         "RIG2D CHARACTER GENERATION CONTRACT — VERSION 1",
