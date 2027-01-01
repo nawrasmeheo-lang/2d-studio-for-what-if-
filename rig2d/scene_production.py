@@ -18,7 +18,7 @@ def build_scene_session(scene, renderer, actor_players, viewport):
         if actor.id not in actor_players:
             raise KeyError("missing actor player: " + actor.id)
         player = actor_players[actor.id]
-        world = scene.environment.anchors[actor.anchor]
+        world = actor.position if actor.position is not None else scene.environment.anchors[actor.anchor]
         anchor = actor_source_anchor(player, viewport)
         placement = ActorPlacement(world, anchor, actor.z, actor.scale)
         tracks.append(ActorTrack(player, lambda t, p=placement: p))
