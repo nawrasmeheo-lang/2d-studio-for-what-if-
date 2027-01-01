@@ -10,6 +10,8 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
+See [Desktop Studio Workspace](docs/STUDIO_WORKSPACE.md) for scene management, project safety and keyboard shortcuts.
+
 The desktop AI panel supports selecting OpenAI or Gemini for:
 - Story-to-scene planning with validated character actions and facial-expression cues.
 - Original concept/background image generation (PNG).
