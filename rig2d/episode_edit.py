@@ -55,11 +55,20 @@ def preflight_episode(manifest_paths):
                 for cue in actor.get("phonemes", []):
                     if cue.get("shape") not in {"SIL","AA","AE","AH","AO","AW","AY","B","CH","D","DH","EH","ER","EY","F","G","HH","IH","IY","JH","K","L","M","N","NG","OW","OY","P","R","S","SH","T","TH","UH","UW","V","W","Y","Z","ZH"}:
                         raise ValueError("unknown phoneme/viseme shape")
+            available_attachments = {
+                str(actor.get("character_name", actor.get("id", ""))).casefold() + "." + name.casefold()
+                for actor in data.get("actors", [])
+                for name in actor.get("attachment_points", {})
+            }
             for event in data.get("prop_events", []):
                 if event.get("prop_id") not in prop_ids:
                     raise ValueError("prop event references missing prop")
                 if not 0 <= float(event["start"]) <= float(event["end"]) <= duration:
                     raise ValueError("prop event outside shot duration")
+                if (event.get("action") in ("pickup", "attach")
+                        and isinstance(event.get("attachment"), str)
+                        and event["attachment"].casefold() not in available_attachments):
+                    raise ValueError("prop attachment has no matching actor socket: " + event["attachment"])
             camera = data.get("camera", [])
             if any(float(a["time"]) >= float(b["time"]) for a, b in zip(camera, camera[1:])):
                 raise ValueError("camera keys must be strictly ordered")
