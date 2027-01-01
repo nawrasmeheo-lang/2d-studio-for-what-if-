@@ -41,7 +41,9 @@ class CinematicShotReviewTests(unittest.TestCase):
             with patch("rig2d.cinematic_orchestrator._probe", return_value=probe), \
                  patch("rig2d.cinematic_orchestrator._preview", return_value=True):
                 report = inspect_shot(shot, 4.0, (1280, 720), folder)
-                Path(report["report"]).write_text(json.dumps({"approved": True}),
+                saved_report = json.loads(Path(report["report"]).read_text(encoding="utf-8"))
+                saved_report["approved"] = True
+                Path(report["report"]).write_text(json.dumps(saved_report),
                                                   encoding="utf-8")
                 approved_report = inspect_shot(shot, 4.0, (1280, 720), folder)
             self.assertEqual(approved_report["status"], "review")
