@@ -129,6 +129,8 @@ class DialogueAudioTests(unittest.TestCase):
                     "phonemes": [{"start": 1.25, "end": 1.5, "shape": "AA"}]
                 }],
                 "camera": [{"time": 2, "center": [0, 0]}],
+                "prop_events": [{"start": 1, "end": 2, "prop_id": "sword",
+                                 "action": "move", "position": [80, 60]}],
                 "metadata": {"dialogue": [{"character": "Ari", "lines": [
                     {"text": "Hello", "start": 1.25, "end": 1.75}
                 ]}]}
@@ -142,6 +144,9 @@ class DialogueAudioTests(unittest.TestCase):
                 "start": 2.5, "end": 3.0, "shape": "AA"
             })
             self.assertEqual(saved["camera"][0]["time"], 4)
+            self.assertEqual(saved["prop_events"][0]["start"], 2)
+            self.assertEqual(saved["prop_events"][0]["end"], 4)
+            self.assertEqual(saved["prop_events"][0]["position"], [80, 60])
             self.assertEqual(saved["metadata"]["dialogue"][0]["lines"][0], {
                 "text": "Hello", "start": 2.5, "end": 3.5
             })
