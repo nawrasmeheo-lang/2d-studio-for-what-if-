@@ -13,7 +13,7 @@ class VisemeRenderTests(unittest.TestCase):
         rig=Rig([Bone("root",None,Transform(64,100)),
                  Bone("torso","root",Transform()),
                  Bone("head","torso",Transform(0,-70))])
-        skin=grid_skin(image,rig,step=8,threshold=0,max_weights=1)
+        skin=grid_skin(image,rig,step=8,threshold=0,limit=1)
         skin.vertices=[Vertex(v.point,(("head",1.),)) for v in skin.vertices]
         character=Character(rig,[Part(image,skin,rig,0,True,1.,"head")],
                             {"head_center":[64,40]})
