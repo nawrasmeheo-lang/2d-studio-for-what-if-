@@ -1,5 +1,5 @@
 """Sequential deterministic performance playback with explicit secondary state."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from copy import deepcopy
 from math import isfinite
 from .motion_controller import MotionController
@@ -26,6 +26,7 @@ class PerformancePlayer:
         self.events=tuple(events);self.cues=tuple(cues);self.face_events=tuple(face_events);self.phonemes=tuple(phonemes)
         self.ik_events=tuple(ik_events);self.attachment_points=dict(attachment_points or {})
         self._last_pose=None
+        self._ik_world_transform=None
         self.controller=MotionController(character.rig,poses)
         self.secondary_bones=tuple(secondary_bones)
         self.secondary_rig=SecondaryRig(character.rig,chain_bindings)
@@ -37,6 +38,11 @@ class PerformancePlayer:
     def reset(self):
         self.state=PlaybackState();self._tick_state=PlaybackState();self._tick_index=0
         self._last_pose=None
+    def set_ik_world_transform(self, position, anchor, scale):
+        if (len(position) != 2 or len(anchor) != 2 or not isfinite(scale) or scale <= 0
+                or not all(isfinite(v) for v in (*position, *anchor))):
+            raise ValueError("invalid actor-to-world IK transform")
+        self._ik_world_transform=(tuple(position),tuple(anchor),float(scale))
     def seek(self,t,fps=60):
         if not isfinite(t) or t<0 or not 1<=fps<=240:raise ValueError("invalid seek")
         self.reset()
@@ -62,7 +68,20 @@ class PerformancePlayer:
         pose,feet=self.contact_rig.step(pose,self.state.feet,gait_contacts(t,self.events))
         pose,chains=self.secondary_rig.step(pose,self.state.chains,dt,self.wind,self.gravity)
         if self.ik_events:
-            pose,_=sample_ik_targets(self.character.rig,pose,self.ik_events,t)
+            events=self.ik_events
+            if any(event.space == "world" for event in events):
+                if self._ik_world_transform is None:
+                    raise ValueError("world-space IK events require an actor placement")
+                position,anchor,scale=self._ik_world_transform
+                def local(point):
+                    return (anchor[0]+(point[0]-position[0])/scale,
+                            anchor[1]+(point[1]-position[1])/scale)
+                events=tuple(replace(
+                    event, target=local(event.target),
+                    target_end=local(event.target_end) if event.target_end is not None else None,
+                    space="rig",
+                ) if event.space == "world" else event for event in events)
+            pose,_=sample_ik_targets(self.character.rig,pose,events,t)
         self.state.angular=angular;self.state.chains=chains;self.state.feet=feet;self.state.time=t
         self._last_pose=pose
         return pose
