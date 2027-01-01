@@ -48,7 +48,7 @@ class DialogueAudioTests(unittest.TestCase):
             with patch("rig2d.dialogue_audio.generate_speech", side_effect=fake_generate), \
                  patch("rig2d.dialogue_audio._normalise_wav", side_effect=fake_normalise), \
                  patch("rig2d.dialogue_audio._merge_cues", return_value=[
-                     {"start": 1.0, "end": 1.5, "expression": "talking", "priority": 5}
+                     {"start": 9.0, "end": 9.5, "expression": "talking", "priority": 5}
                  ]):
                 tracks = synthesize_manifest_dialogue(
                     manifest, root / "audio", provider_mode="both", shot_offset=8.0)
