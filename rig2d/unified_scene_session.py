@@ -70,7 +70,11 @@ class UnifiedSceneSession:
                     ))
                     for alias in aliases:
                         for name, point in points.items():
-                            attachments[f"{alias}.{name}"] = point
+                            world_point = (
+                                placement.position[0] + (point[0] - placement.anchor[0]) * placement.scale,
+                                placement.position[1] + (point[1] - placement.anchor[1]) * placement.scale,
+                            )
+                            attachments[f"{alias}.{name}"] = world_point
             active_plan = FramePlan(prop_events=self.prop_events) if plan is None else plan
             if self.prop_events:
                 active_plan = replace(
