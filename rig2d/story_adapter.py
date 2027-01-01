@@ -112,11 +112,21 @@ def plan_story(
         shot_type = shot.get("shot_type", "wide")
         zoom_start = {"wide": 0.92, "medium": 1.0, "close-up": 1.22, "action": 1.08}.get(shot_type, 1.0)
         mood_push = 0.10 if shot["mood"] in ("tense", "impact") else 0.035
-        focus_actor = shot["actors"][0]
-        focus_x = (float(focus_actor.get("start", (0.5, 0.8))[0]) - 0.5) * env.size[0] * 0.35
+        actor_starts = [actor.get("start", (0.5, 0.8)) for actor in shot["actors"]]
+        actor_ends = [actor.get("end", actor.get("start", (0.5, 0.8))) for actor in shot["actors"]]
+        group_start = (
+            sum(float(p[0]) for p in actor_starts) / len(actor_starts),
+            sum(float(p[1]) for p in actor_starts) / len(actor_starts),
+        )
+        group_end = (
+            sum(float(p[0]) for p in actor_ends) / len(actor_ends),
+            sum(float(p[1]) for p in actor_ends) / len(actor_ends),
+        )
+        camera_start = [group_start[0] * env.size[0], group_start[1] * env.size[1]]
+        camera_end = [group_end[0] * env.size[0], group_end[1] * env.size[1]]
         camera = [
-            {"time": 0.0, "center": [center[0] + focus_x, center[1]], "zoom": zoom_start},
-            {"time": shot_duration, "center": [center[0] + focus_x, center[1]], "zoom": zoom_start + mood_push},
+            {"time": 0.0, "center": camera_start, "zoom": zoom_start},
+            {"time": shot_duration, "center": camera_end, "zoom": zoom_start + mood_push},
         ]
         actors_manifest = []
         dialogue = []
@@ -162,6 +172,8 @@ def plan_story(
                 "id": _slug(actor_name) + "_" + str(actor_index + 1),
                 "character_name": actor_name,
                 "asset": actor_rel, "anchor": actor_anchor,
+                "position": [round(float(actor["start"][0]) * env.size[0], 3),
+                             round(float(actor["start"][1]) * env.size[1], 3)],
                 "scale": 1.0, "z": float(actor_index + 1),
                 "motion": motion, "face_events": face_events,
             })
