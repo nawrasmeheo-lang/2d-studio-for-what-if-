@@ -174,15 +174,24 @@ class MotionController:
                 pose[name] = Transform(p.x+dx, p.y+dy, p.rotation+rotation,
                                        p.sx*sx, p.sy*sy)
 
-        # Locomotion with opposing arm/leg swings and knee lift.
+        # Locomotion: alternating hip drive, knee lift, ankle roll and
+        # counter-swinging arms. A second harmonic adds a soft vertical bounce.
+        stride_wave = sin(phase)
         for side, sign in (("left", 1), ("right", -1)):
-            swing = sin(phase)*sign*speed
+            swing = stride_wave*sign*speed
+            knee_lift = max(0., -swing)
+            toe_off = max(0., swing)
             rotate(side+"_upper_leg", swing*.45)
-            rotate(side+"_lower_leg", max(0., -swing)*.7)
+            rotate(side+"_lower_leg", knee_lift*.7 + toe_off*.08)
+            rotate(side+"_foot", -swing*.16 + toe_off*.07)
             rotate(side+"_upper_arm", -swing*.35)
-            rotate(side+"_lower_arm", max(0., swing)*.25)
+            rotate(side+"_lower_arm", max(0., swing)*.25 + knee_lift*.05)
             rotate(side+"_upper_leg", jump*sign*.35)
             rotate(side+"_lower_leg", jump*.65)
+        # Keep the head calmer than the pelvis so the character does not bob
+        # as a rigid block while moving.
+        rotate("head", -abs(stride_wave)*speed*.018)
+
 
         attack = channels.get("attack", 0.)
         # Give attacks a readable three-part performance: anticipation, strike,
@@ -246,7 +255,8 @@ class MotionController:
               dx=travel + dodge*(-18.) + hurt*(-5.),
               dy=-abs(sin(phase))*speed*2 - jump*18 + fall*20 + sit*10
                  - get_up*14 - land*7,
-              rotation=fall*1.05 + dodge*.12 - hurt*.16,
+              rotation=fall*1.05 + dodge*.12 - hurt*.16
+                       + stride_wave*speed*.018,
               sy=1. - land*.12 - jump*.035 + get_up*.025)
         # Pelvis/torso counterbalance shifts weight over the supporting leg.
         # The lateral sway is deliberately small to preserve a clean silhouette.
