@@ -100,6 +100,107 @@ class DialogueAudioTests(unittest.TestCase):
             self.assertEqual(len(second), 1)
             self.assertEqual(calls, ["Hello again"])
 
+    def test_dialogue_manifest_visemes_preserve_real_audio_silence(self):
+        import wave
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            manifest = root / "scene.json"
+            manifest.write_text(json.dumps({
+                "duration": 3,
+                "actors": [{"id": "ari_1", "character_name": "Ari", "face_events": []}],
+                "metadata": {
+                    "dialogue": [{"character": "Ari", "lines": [
+                        {"text": "Hello world", "start": 0.25}
+                    ]}],
+                    "character_identities": {"Ari": {"voice": {
+                        "provider": "openai", "voice_id": "alloy"
+                    }}}
+                }
+            }), encoding="utf-8")
+
+            def fake_generate(text, output, **kwargs):
+                Path(output).write_bytes(b"fake audio")
+                self.assertEqual(kwargs["model"], "gpt-4o-mini-tts")
+
+            def fake_normalise(src, dst):
+                samples = ([0] * 200 + [6000] * 300 + [0] * 300
+                           + [6000] * 300 + [0] * 200)
+                with wave.open(str(dst), "wb") as wav:
+                    wav.setnchannels(1)
+                    wav.setsampwidth(2)
+                    wav.setframerate(1000)
+                    wav.writeframes(b"".join(
+                        int(v).to_bytes(2, "little", signed=True) for v in samples
+                    ))
+                return dst
+
+            with (
+                patch("rig2d.dialogue_audio.generate_speech", side_effect=fake_generate),
+                patch("rig2d.dialogue_audio._normalise_wav", side_effect=fake_normalise),
+                patch("rig2d.dialogue_audio._merge_cues", return_value=[]),
+            ):
+                synthesize_manifest_dialogue(manifest, root / "audio", provider_mode="both")
+
+            saved = json.loads(manifest.read_text(encoding="utf-8"))
+            visemes = saved["actors"][0]["phonemes"]
+            self.assertTrue(visemes)
+            # Audio-relative silence from 0.5–0.8 s becomes scene time 0.75–1.05 s.
+            self.assertTrue(all(
+                cue["end"] <= 0.75 or cue["start"] >= 1.05 for cue in visemes
+            ))
+            self.assertEqual(visemes[0]["start"], 0.45)
+            self.assertAlmostEqual(visemes[-1]["end"], 1.35, places=2)
+
+    def test_repeated_dialogue_synthesis_replaces_its_own_lip_sync_cues(self):
+        import wave
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            manifest = root / "scene.json"
+            manifest.write_text(json.dumps({
+                "duration": 4,
+                "actors": [{"id": "ari_1", "character_name": "Ari", "face_events": []}],
+                "metadata": {
+                    "dialogue": [{"character": "Ari", "lines": [
+                        {"text": "Hello again", "start": 1}
+                    ]}],
+                    "character_identities": {"Ari": {"voice": {
+                        "provider": "openai", "voice_id": "alloy"
+                    }}}
+                }
+            }), encoding="utf-8")
+
+            def fake_generate(text, output, **kwargs):
+                Path(output).write_bytes(b"fake audio")
+
+            def fake_normalise(src, dst):
+                with wave.open(str(dst), "wb") as wav:
+                    wav.setnchannels(1)
+                    wav.setsampwidth(2)
+                    wav.setframerate(1000)
+                    wav.writeframes(b"\\x00\\x00" * 1000)
+                return dst
+
+            with (
+                patch("rig2d.dialogue_audio.generate_speech", side_effect=fake_generate),
+                patch("rig2d.dialogue_audio._normalise_wav", side_effect=fake_normalise),
+                patch("rig2d.dialogue_audio._merge_cues", return_value=[
+                    {"start": 1.0, "end": 1.5, "expression": "talking", "priority": 5}
+                ]),
+            ):
+                synthesize_manifest_dialogue(manifest, root / "audio", provider_mode="both")
+                first = json.loads(manifest.read_text(encoding="utf-8"))
+                synthesize_manifest_dialogue(manifest, root / "audio", provider_mode="both")
+
+            second = json.loads(manifest.read_text(encoding="utf-8"))
+            self.assertEqual(
+                len(first["actors"][0]["phonemes"]),
+                len(second["actors"][0]["phonemes"]),
+            )
+            self.assertEqual(
+                len(first["actors"][0]["face_events"]),
+                len(second["actors"][0]["face_events"]),
+            )
+
     def test_locked_provider_conflict_is_rejected(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
