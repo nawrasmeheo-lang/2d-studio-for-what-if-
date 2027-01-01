@@ -134,9 +134,27 @@ def synthesize_manifest_dialogue(manifest_path: str | Path, output_dir: str | Pa
             style = voice_profile.get("style") or "natural animated cinematic"
             instructions = (f"Speak in {language}. " if language else "Speak in the language of the supplied dialogue. ")
             instructions += f"Use a {style} delivery with expressive emotional nuance; do not translate the dialogue."
-            generate_speech(text, raw_path, provider=provider, voice=voice_id,
-                            instructions=instructions)
-            _normalise_wav(raw_path, wav_path)
+            cache_signature = hashlib.sha256(json.dumps({
+                "text": text, "provider": provider, "voice": voice_id,
+                "instructions": instructions,
+            }, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
+            cache_marker = wav_path.with_suffix(wav_path.suffix + ".resume.json")
+            cache_valid = False
+            if wav_path.is_file() and cache_marker.is_file():
+                try:
+                    cache_valid = (
+                        json.loads(cache_marker.read_text(encoding="utf-8")).get("signature")
+                        == cache_signature and _wav_duration(wav_path) > 0
+                    )
+                except (OSError, ValueError, wave.Error, json.JSONDecodeError):
+                    cache_valid = False
+            if not cache_valid:
+                generate_speech(text, raw_path, provider=provider, voice=voice_id,
+                                instructions=instructions)
+                _normalise_wav(raw_path, wav_path)
+                marker_tmp = cache_marker.with_name(cache_marker.name + ".tmp")
+                marker_tmp.write_text(json.dumps({"signature": cache_signature}), encoding="utf-8")
+                marker_tmp.replace(cache_marker)
             absolute_start = shot_offset + start
             tracks.append((wav_path, absolute_start))
             face_cues = _merge_cues(wav_path, start, fps=fps)
