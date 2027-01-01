@@ -87,10 +87,10 @@ EXACT CHARACTER NAMES:
 
 
 def _generate_or_resume(prompt: str, path: Path, provider: str, *, transparent: bool,
-                        resume: bool) -> None:
+                        resume: bool, size: str = "1024x1024") -> None:
     if resume and _valid_png(path, transparent=transparent):
         return
-    generate_image(prompt, path, provider=provider, size="1024x1024",
+    generate_image(prompt, path, provider=provider, size=size,
                    transparent_background=transparent)
     if not _valid_png(path, transparent=transparent):
         raise ValueError(
@@ -189,9 +189,12 @@ def _generate_environment(location: str, scenes: list[dict], root: Path,
         "readable silhouettes and lighting suitable for compositing animated characters."
     )
     image_path = folder / "background.png"
-    _generate_or_resume(prompt, image_path, provider, transparent=False, resume=resume)
+    _generate_or_resume(prompt, image_path, provider, transparent=False,
+                        resume=resume, size="1536x1024")
+    with Image.open(image_path) as image:
+        environment_size = list(image.size)
     manifest = {
-        "version": 1, "size": [1920, 1080],
+        "version": 1, "size": environment_size,
         "layers": [{"asset": "background.png", "depth": 1.0}],
         "anchors": {
             "center": [960.0, 820.0], "left": [480.0, 820.0],
