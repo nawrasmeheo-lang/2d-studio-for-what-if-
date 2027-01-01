@@ -50,6 +50,7 @@ class CharacterWorldWorkflowTests(unittest.TestCase):
             self.assertEqual(len(actor.parts), 14)
             self.assertTrue((world / "character_roster.json").is_file())
             self.assertTrue((world / "world_manifest.json").is_file())
+            self.assertTrue((world / "characters" / "hero" / "visual_style_reference.txt").is_file())
             for location, relative in result["environments"].items():
                 env_path = world / relative
                 data = json.loads(env_path.read_text(encoding="utf-8"))
