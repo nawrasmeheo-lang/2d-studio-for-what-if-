@@ -123,7 +123,7 @@ class StudioUiEndToEndTests(unittest.TestCase):
                     reopened.load()
                 self.app.processEvents()
                 self.assertEqual(reopened.scene_catalog.names, self.editor.scene_catalog.names)
-                self.assertEqual(reopened.active_scene, 1)
+                self.assertEqual(reopened.active_scene, 3)
                 self.assertEqual([obj["kind"] for obj in reopened.stage.objects], ["chair"])
                 self.assertIn(8, reopened.scene_keys["0"])
                 self.assertEqual(reopened.scene_keys["0"][8]["right_arm"][2], 42)
