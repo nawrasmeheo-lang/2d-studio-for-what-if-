@@ -177,7 +177,7 @@ class DialogueAudioTests(unittest.TestCase):
                     wav.setnchannels(1)
                     wav.setsampwidth(2)
                     wav.setframerate(1000)
-                    wav.writeframes(b"\\x00\\x00" * 1000)
+                    wav.writeframes(bytes(2000))
                 return dst
 
             with (
