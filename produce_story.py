@@ -104,6 +104,33 @@ def write_episode_subtitles(manifests, output_path):
     temporary.replace(target)
     return target
 
+def embed_episode_subtitles(video_path, subtitle_path):
+    """Mux an SRT sidecar into MP4 as a selectable mov_text subtitle track."""
+    video_path = Path(video_path)
+    subtitle_path = Path(subtitle_path)
+    if not subtitle_path.is_file() or not subtitle_path.read_text(encoding="utf-8").strip():
+        return False
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError("FFmpeg is required to embed episode subtitles")
+    temporary = video_path.with_name(video_path.stem + ".subtitled" + video_path.suffix)
+    temporary.unlink(missing_ok=True)
+    try:
+        subprocess.run([
+            ffmpeg, "-y", "-i", str(video_path), "-i", str(subtitle_path),
+            "-map", "0:v:0", "-map", "0:a?", "-map", "1:0",
+            "-c:v", "copy", "-c:a", "copy", "-c:s", "mov_text",
+            "-metadata:s:s:0", "language=und", "-movflags", "+faststart",
+            str(temporary)
+        ], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if not temporary.is_file() or temporary.stat().st_size <= 0:
+            raise RuntimeError("FFmpeg did not produce a subtitled MP4")
+        temporary.replace(video_path)
+        return True
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def _shot_cache_signature(manifest, fps, viewport, quality):
     digest = hashlib.sha256(Path(manifest).read_bytes())
     digest.update(json.dumps({"fps": fps, "viewport": list(viewport),
@@ -234,7 +261,9 @@ def produce_story(story_path, environment, character, output, fps=24,
     actual_duration = (float(target_duration_seconds) if target_duration_seconds is not None
                        else len(manifests) * float(seconds_per_scene))
     subtitles_path = write_episode_subtitles(manifests, output.with_suffix(".srt"))
+    subtitles_embedded = embed_episode_subtitles(output, subtitles_path)
     return {"output": str(output), "subtitles": str(subtitles_path),
+            "subtitles_embedded": subtitles_embedded,
             "shots": len(manifests), "duration_seconds": actual_duration,
             "target_duration_seconds": target_duration_seconds,
             "narration": str(Path(narration).resolve()) if narration else None,
