@@ -10,7 +10,7 @@ class EpisodeEditTests(unittest.TestCase):
     def _manifest(self, root, name, place, mood="calm"):
         env = root / (name + "_env.json")
         env.write_text(json.dumps({"version": 1, "size": [100, 100],
-                                   "layers": [{"asset": "bg.png"}], "props": []}))
+                                   "layers": [{"asset": "bg.png"}], "props": [], "anchors": {"center": [50, 80]}}))
         (root / "bg.png").write_bytes(b"x")
         (root / "ari.png").write_bytes(b"x")
         path = root / (name + ".scene.json")
