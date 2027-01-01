@@ -65,12 +65,14 @@ class Character:
         return render_scene(parts, pose, size, quality, safe)
 
     def render_motion(self, t, size, events=(), cues=(), poses=None, quality=2,
-                      safe=True, expression="neutral", face_events=()):
+                      safe=True, expression="neutral", face_events=(), phonemes=()):
         from .motion_controller import MotionController
         from .face_animation import sample_expression
         pose = MotionController(self.rig, poses).sample(t, events, cues)
         expression = sample_expression(t, face_events, expression)
-        return self.render(pose, size, quality, safe, expression)
+        viseme = next((cue.get("shape") for cue in phonemes
+                       if cue.get("start", 0) <= t < cue.get("end", 0)), None)
+        return self.render(pose, size, quality, safe, expression, viseme)
 
 
 def load_character(path):
