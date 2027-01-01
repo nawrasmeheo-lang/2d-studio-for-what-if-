@@ -47,7 +47,7 @@ class CharacterWorldWorkflowTests(unittest.TestCase):
             character_path = world / result["characters"]["hero"]
             self.assertTrue(character_path.is_file())
             actor = load_character(character_path)
-            self.assertEqual(len(actor.parts), 14)
+            self.assertEqual(len(actor.parts), 20)
             self.assertTrue((world / "character_roster.json").is_file())
             self.assertTrue((world / "world_manifest.json").is_file())
             self.assertTrue((world / "characters" / "hero" / "visual_style_reference.txt").is_file())
