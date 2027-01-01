@@ -4,6 +4,7 @@ from math import isfinite
 from .environment import Environment
 from .motion_controller import MotionEvent
 from .face_animation import ExpressionEvent
+from .secondary_rig import ChainBinding
 
 def point(value):
     if len(value)!=2 or not all(isfinite(v) for v in value):
@@ -19,6 +20,7 @@ class Actor:
     z: float = 1.0
     motion: tuple = ()
     face_events: tuple = ()
+    chain_bindings: tuple = ()
     def __post_init__(self):
         if not all(isinstance(v,str) and v for v in (self.id,self.asset,self.anchor)):
             raise ValueError("actor id, asset and anchor required")
@@ -28,6 +30,8 @@ class Actor:
             raise TypeError("actor motion must contain MotionEvent objects")
         if not all(isinstance(event,ExpressionEvent) for event in self.face_events):
             raise TypeError("actor face_events must contain ExpressionEvent objects")
+        if not all(isinstance(binding,ChainBinding) for binding in self.chain_bindings):
+            raise TypeError("actor chain_bindings must contain ChainBinding objects")
 
 @dataclass(frozen=True)
 class CameraKey:
