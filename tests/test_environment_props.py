@@ -134,6 +134,24 @@ class EnvironmentPropsTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 generate_environment_props(path, "")
 
+    @patch("rig2d.environment_props.generate_image")
+    @patch("rig2d.environment_props.generate_json")
+    def test_requires_story_named_props_to_be_generated(self, planner, images):
+        planner.return_value = {"props": [{
+            "name": "Wooden table", "category": "furniture",
+            "description": "A sturdy table.", "x": 0.5, "y": 0.7,
+            "width": 0.2, "depth": 1.0,
+        }], "blueprints": []}
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            path = root / "environment.json"
+            original = {"version": 1, "size": [640, 360], "layers": []}
+            path.write_text(json.dumps(original), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "required story props"):
+                generate_environment_props(path, "A workshop.", required_props=["Iron sword"])
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), original)
+            images.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
