@@ -38,8 +38,12 @@ class PerformancePlayer:
     def reset(self):
         self.state=PlaybackState();self._tick_state=PlaybackState();self._tick_index=0
         self._last_pose=None
-    def set_ik_world_transform(self, position, anchor, scale):
-        if (len(position) != 2 or len(anchor) != 2 or not isfinite(scale) or scale <= 0
+    def set_ik_world_transform(self, position, anchor=None, scale=None):
+        if callable(position) and anchor is None and scale is None:
+            self._ik_world_transform=position
+            return
+        if (anchor is None or scale is None or len(position) != 2 or len(anchor) != 2
+                or not isfinite(scale) or scale <= 0
                 or not all(isfinite(v) for v in (*position, *anchor))):
             raise ValueError("invalid actor-to-world IK transform")
         self._ik_world_transform=(tuple(position),tuple(anchor),float(scale))
@@ -72,7 +76,11 @@ class PerformancePlayer:
             if any(event.space == "world" for event in events):
                 if self._ik_world_transform is None:
                     raise ValueError("world-space IK events require an actor placement")
-                position,anchor,scale=self._ik_world_transform
+                transform=self._ik_world_transform(t) if callable(self._ik_world_transform) else self._ik_world_transform
+                if hasattr(transform, "position") and hasattr(transform, "anchor"):
+                    position,anchor,scale=transform.position,transform.anchor,transform.scale
+                else:
+                    position,anchor,scale=transform
                 def local(point):
                     return (anchor[0]+(point[0]-position[0])/scale,
                             anchor[1]+(point[1]-position[1])/scale)
