@@ -16,10 +16,19 @@ class ChainBinding:
     frequency:float=10.
     damping:float=.85
     def __post_init__(self):
-        if not self.bones or len(self.bones)!=len(self.lengths):raise ValueError("chain size mismatch")
-        if len(set(self.bones))!=len(self.bones) or self.root in self.bones:raise ValueError("duplicate chain bone")
-        if len(self.direction)!=2 or not all(isfinite(x) for x in self.direction) or hypot(*self.direction)<1e-9:raise ValueError("invalid direction")
-        SecondaryChain(self.lengths,self.frequency,self.damping)
+        if not isinstance(self.root, str) or not self.root:
+            raise ValueError("chain root must be a non-empty bone name")
+        if not self.bones or not all(isinstance(n, str) and n for n in self.bones):
+            raise ValueError("chain bones must be non-empty bone names")
+        if len(self.bones) != len(self.lengths):
+            raise ValueError("chain size mismatch")
+        if len(set(self.bones)) != len(self.bones) or self.root in self.bones:
+            raise ValueError("duplicate chain bone")
+        if (not isinstance(self.direction, (tuple, list)) or len(self.direction) != 2
+                or not all(isfinite(x) for x in self.direction)
+                or hypot(*self.direction) < 1e-9):
+            raise ValueError("invalid direction")
+        SecondaryChain(self.lengths, self.frequency, self.damping)
 
 class SecondaryRig:
     def __init__(self,rig,bindings):
