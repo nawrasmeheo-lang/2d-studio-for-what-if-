@@ -14,6 +14,10 @@ from director import direct_story
 from .ai_story_director import direct_story_with_ai
 from .environment_manifest import load_environment
 from .character_identity import resolve_character_identity
+from .prop_system import PropEvent
+from .cinematic_director import plan_camera_keys
+from .continuity import write_continuity_report
+from .episode_edit import preflight_episode, write_episode_edit
 
 
 _ACTION_MOTION = {
@@ -44,6 +48,54 @@ def _safe_relative(root: Path, value: str) -> str:
 def _slug(value: str) -> str:
     value = re.sub(r"[^a-zA-Z0-9_-]+", "-", value.strip()).strip("-_").lower()
     return value[:32] or "story"
+
+def resolve_prop_events(shot: dict, environment) -> list[dict]:
+    """Resolve AI-named prop actions against a generated environment manifest."""
+    raw_events = shot.get("prop_events", [])
+    if not isinstance(raw_events, list):
+        raise ValueError("shot prop_events must be a list")
+    if not raw_events:
+        return []
+    by_id = {prop.id: prop for prop in environment.props}
+    by_name = {prop.name.casefold(): prop for prop in environment.props}
+    resolved = []
+    width, height = environment.size
+    duration = shot.get("duration")
+    if not isinstance(duration, (int, float)) or duration <= 0:
+        raise ValueError("shot duration is invalid for prop events")
+    for raw in raw_events:
+        if not isinstance(raw, dict):
+            raise ValueError("story prop event must be an object")
+        name = raw.get("prop_name", raw.get("prop_id"))
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("story prop event requires prop_name")
+        slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", name.strip()).strip("-_").lower()[:48]
+        prop = by_id.get(slug) or by_name.get(name.strip().casefold())
+        if prop is None:
+            raise ValueError("story prop '" + name + "' is not present in the generated environment")
+        event = {key: value for key, value in raw.items() if key not in {"prop_name", "prop_id"}}
+        event["prop_id"] = prop.id
+        if event.get("end", -1) > duration:
+            raise ValueError("story prop event is outside shot duration")
+        if "position" in event:
+            point = event["position"]
+            if (not isinstance(point, (list, tuple)) or len(point) != 2
+                    or any(not isinstance(value, (int, float)) or isinstance(value, bool)
+                           or not 0 <= value <= 1 for value in point)):
+                raise ValueError("story prop event position must be normalized")
+            event["position"] = [round(float(point[0]) * width, 3),
+                                 round(float(point[1]) * height, 3)]
+        parsed = PropEvent(**event)
+        requested_state = parsed.state if parsed.action == "set_state" else {
+            "open": "open", "close": "closed", "activate": "active",
+            "deactivate": "inactive", "break": "broken", "repair": "default",
+        }.get(parsed.action)
+        if requested_state is not None and prop.states and requested_state not in prop.states:
+            raise ValueError("story prop '" + name + "' has no visual state: " + requested_state)
+        resolved.append(event)
+    return resolved
+
+
 
 
 def plan_story(
@@ -83,6 +135,7 @@ def plan_story(
             "actors": item["characters"],
             "shot_type": item.get("shot_type", "wide"),
             "camera_direction": item.get("camera_direction", ""),
+            "prop_events": item.get("prop_events", []),
         } for item in planned_scenes]
     else:
         directed = (direct_story_with_ai(story, seconds_per_scene, provider=ai_provider, target_shots=target_shots)
@@ -108,26 +161,9 @@ def plan_story(
         shot_duration = float(shot.get("duration", seconds_per_scene))
         if shot_duration <= 0:
             raise ValueError("shot duration must be positive")
-        center = [env.size[0] / 2, env.size[1] / 2]
+        prop_events_manifest = resolve_prop_events(shot, env)
         shot_type = shot.get("shot_type", "wide")
-        zoom_start = {"wide": 0.92, "medium": 1.0, "close-up": 1.22, "action": 1.08}.get(shot_type, 1.0)
-        mood_push = 0.10 if shot["mood"] in ("tense", "impact") else 0.035
-        actor_starts = [actor.get("start", (0.5, 0.8)) for actor in shot["actors"]]
-        actor_ends = [actor.get("end", actor.get("start", (0.5, 0.8))) for actor in shot["actors"]]
-        group_start = (
-            sum(float(p[0]) for p in actor_starts) / len(actor_starts),
-            sum(float(p[1]) for p in actor_starts) / len(actor_starts),
-        )
-        group_end = (
-            sum(float(p[0]) for p in actor_ends) / len(actor_ends),
-            sum(float(p[1]) for p in actor_ends) / len(actor_ends),
-        )
-        camera_start = [group_start[0] * env.size[0], group_start[1] * env.size[1]]
-        camera_end = [group_end[0] * env.size[0], group_end[1] * env.size[1]]
-        camera = [
-            {"time": 0.0, "center": camera_start, "zoom": zoom_start},
-            {"time": shot_duration, "center": camera_end, "zoom": zoom_start + mood_push},
-        ]
+        camera = plan_camera_keys({**shot, "duration": shot_duration}, env.size)
         actors_manifest = []
         dialogue = []
         identities = {}
@@ -168,6 +204,42 @@ def plan_story(
                 "start": face_start, "end": face_end,
                 "expression": expression, "priority": 1,
             }]
+            character_data = json.loads((root / actor_rel).read_text(encoding="utf-8"))
+            bone_names = {bone.get("name") for bone in character_data.get("bones", [])}
+            ik_events = []
+            hand_chains = {
+                "right_hand": ("right_upper_arm", "right_lower_arm", "right_hand", 1),
+                "left_hand": ("left_upper_arm", "left_lower_arm", "left_hand", -1),
+            }
+            attachment_points = {
+                hand: {"bone": chain[2], "offset": [0.0, 0.0]}
+                for hand, chain in hand_chains.items() if chain[2] in bone_names
+            }
+            for prop_event in prop_events_manifest:
+                attachment = prop_event.get("attachment")
+                if (prop_event.get("action") not in ("pickup", "attach")
+                        or not isinstance(attachment, str) or "." not in attachment):
+                    continue
+                owner, hand = attachment.rsplit(".", 1)
+                if (owner.casefold() != actor_name.casefold() or hand not in hand_chains
+                        or hand not in attachment_points
+                        or not set(hand_chains[hand][:3]).issubset(bone_names)):
+                    continue
+                prop = next((item for item in env.props if item.id == prop_event["prop_id"]), None)
+                if prop is None:
+                    continue
+                root_bone, mid_bone, tip_bone, bend = hand_chains[hand]
+                reach_start = max(0.0, float(prop_event["start"]) - 0.35)
+                reach_end = min(shot_duration, max(reach_start + 0.01,
+                                                   float(prop_event["start"]) + 0.12))
+                ik_events.append({
+                    "start": reach_start, "end": reach_end,
+                    "root": root_bone, "mid": mid_bone, "tip": tip_bone,
+                    "target": list(prop.position), "bend": bend,
+                    "strength": 0.96, "fade_in": min(0.10, (reach_end-reach_start)/2),
+                    "fade_out": min(0.06, (reach_end-reach_start)/2),
+                    "priority": 2, "space": "world",
+                })
             actors_manifest.append({
                 "id": _slug(actor_name) + "_" + str(actor_index + 1),
                 "character_name": actor_name,
@@ -176,6 +248,8 @@ def plan_story(
                              round(float(actor["start"][1]) * env.size[1], 3)],
                 "scale": 1.0, "z": float(actor_index + 1),
                 "motion": motion, "face_events": face_events,
+                "ik_events": ik_events,
+                "attachment_points": attachment_points,
             })
             if actor.get("speech") or actor.get("dialogue"):
                 dialogue.append({"character": actor_name,
@@ -186,6 +260,7 @@ def plan_story(
             "environment": os_rel(env_path, destination_root),
             "duration": shot_duration,
             "actors": actors_manifest,
+            "prop_events": prop_events_manifest,
             "camera": camera,
             "metadata": {
                 "source": "story_adapter", "shot": index, "place": place,
@@ -199,6 +274,29 @@ def plan_story(
         target = destination_root / f"{_slug(story[:32])}_{index:03d}.scene.json"
         target.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         outputs.append(target)
+
+    # Persist a machine-readable continuity and edit plan beside the scene manifests.
+    report_root = outputs[0].parent
+    continuity = write_continuity_report(
+        outputs, report_root / "continuity_report.json"
+    )
+    edit_plan = write_episode_edit(
+        outputs, report_root / "episode_edit_plan.json"
+    )
+    quality = preflight_episode(outputs)
+    if not quality["ok"]:
+        raise ValueError("episode preflight failed: " + json.dumps(quality["errors"], ensure_ascii=False))
+    (report_root / "production_quality_report.json").write_text(
+        json.dumps({
+            "ok": True,
+            "shot_count": len(outputs),
+            "continuity_warnings": continuity["warnings"],
+            "edit_duration": edit_plan["duration"],
+            "quality_errors": quality["errors"],
+            "quality_warnings": quality["warnings"],
+        }, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
     return outputs
 
 

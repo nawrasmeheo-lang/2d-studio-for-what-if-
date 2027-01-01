@@ -32,6 +32,28 @@ class EpisodeSubtitleTests(unittest.TestCase):
             self.assertIn("Mira: Welcome!", srt)
             self.assertEqual(srt.count("-->"), 2)
 
+    def test_edit_plan_offsets_subtitles_by_transition_overlap(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            first = root / "first.json"
+            second = root / "second.json"
+            first.write_text(json.dumps({
+                "duration": 4, "metadata": {"dialogue": []}
+            }), encoding="utf-8")
+            second.write_text(json.dumps({
+                "duration": 3, "metadata": {"dialogue": [{"character": "Mira", "lines": [
+                    {"text": "Welcome!", "start": 0.5, "end": 1.5}
+                ]}]}
+            }), encoding="utf-8")
+            edit_plan = {"timeline": [
+                {"shot": "first.json", "episode_in": 0.0},
+                {"shot": "second.json", "episode_in": 3.84},
+            ]}
+            target = write_episode_subtitles(
+                [first, second], root / "episode.srt", edit_plan=edit_plan
+            )
+            self.assertIn("00:00:04,340 --> 00:00:05,340", target.read_text(encoding="utf-8"))
+
     def test_embeds_srt_as_selectable_mov_text_track(self):
         import subprocess
         from unittest.mock import patch
@@ -73,7 +95,7 @@ class EpisodeSubtitleTests(unittest.TestCase):
                 "-c:a", "aac", str(video)
             ], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             subtitles.write_text(
-                "1\\n00:00:00,000 --> 00:00:00,900\\nAri: Hello\\n",
+                "1\n00:00:00,000 --> 00:00:00,900\nAri: Hello\n",
                 encoding="utf-8")
             self.assertTrue(embed_episode_subtitles(video, subtitles))
             probe = subprocess.run([

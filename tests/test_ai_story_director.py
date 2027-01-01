@@ -28,6 +28,28 @@ class AIStoryDirectorTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "normalized"):
             direct_story_with_ai("Story")
 
+    @patch("rig2d.ai_story_director.generate_json")
+    def test_preserves_valid_story_prop_interaction_events(self, generate):
+        generate.return_value = {"scenes": [{
+            "background": "city", "mood": "tense", "actors": [{"name": "hero"}],
+            "prop_events": [{"prop_name": "Iron sword", "action": "pickup",
+                             "start": 1.0, "end": 1.4,
+                             "attachment": "hero.right_hand"}],
+        }]}
+        scene = direct_story_with_ai("The hero picks up an iron sword.", 4)[0]
+        self.assertEqual(scene["prop_events"][0]["prop_name"], "Iron sword")
+        self.assertEqual(scene["prop_events"][0]["action"], "pickup")
+
+    @patch("rig2d.ai_story_director.generate_json")
+    def test_rejects_invalid_prop_event_timing(self, generate):
+        generate.return_value = {"scenes": [{
+            "background": "city", "actors": [{"name": "hero"}],
+            "prop_events": [{"prop_name": "Door", "action": "open",
+                             "start": 3.0, "end": 5.0}],
+        }]}
+        with self.assertRaisesRegex(ValueError, "prop event timing"):
+            direct_story_with_ai("The hero opens a door.", 4)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -72,9 +72,20 @@ class FootLock:
     anchor:tuple|None=None
     planted:bool=False
 
+    def __post_init__(self):
+        if not isinstance(self.planted, bool):
+            raise ValueError("planted must be a boolean")
+        if self.anchor is not None:
+            object.__setattr__(self, "anchor", _point(self.anchor))
+        if self.planted != (self.anchor is not None):
+            raise ValueError("a foot anchor must exist exactly while planted")
+
 def lock_foot(state,foot,confidence,threshold=.65):
+    if not isinstance(state, FootLock):
+        raise TypeError("state must be a FootLock")
     foot=_point(foot)
-    if not isfinite(confidence) or not 0<=confidence<=1 or not 0<threshold<1:raise ValueError("invalid contact")
+    if (not isfinite(confidence) or not 0<=confidence<=1
+            or not isfinite(threshold) or not 0<threshold<1):raise ValueError("invalid contact")
     planted=confidence>=threshold if not state.planted else confidence>=threshold*.55
     if planted:
         anchor=state.anchor if state.planted else foot

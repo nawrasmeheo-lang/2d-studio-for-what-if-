@@ -1,9 +1,11 @@
 """Reference-driven procedural 2D performance for the 15-bone humanoid rig."""
 from dataclasses import dataclass
+from collections.abc import Mapping
 from math import sin, cos, pi, isfinite
 from .core import Transform
 from .pose_library import combine, breathing
-from .secondary import Spring, spring_step
+from .secondary import Spring, spring_step, FootLock, lock_foot
+from .easing import apply_easing
 
 MOTION_NAMES = {
     "idle", "walk", "run", "jump", "attack", "hurt", "fall", "get_up",
@@ -39,15 +41,16 @@ class MotionEvent:
         return self.travel*self.strength*(u-sin(2*pi*u)/(2*pi))
 
     def weight(self, t):
+        """Return a smooth hold envelope, with independent attack and release."""
         if not self.start <= t < self.end:
             return 0.
-        phase = (t-self.start)/(self.end-self.start)
-        def smoothstep(value):
-            value = max(0., min(1., value))
-            return value*value*(3.-2.*value)
-        fade_in = 1. if self.fade_in == 0 else smoothstep((t-self.start)/self.fade_in)
-        fade_out = 1. if self.fade_out == 0 else smoothstep((self.end-t)/self.fade_out)
-        return self.strength*sin(pi*phase)**2*min(fade_in, fade_out)
+        fade_in = 1. if self.fade_in == 0 else apply_easing(
+            (t - self.start) / self.fade_in, "smoothstep"
+        )
+        fade_out = 1. if self.fade_out == 0 else apply_easing(
+            (self.end - t) / self.fade_out, "smoothstep"
+        )
+        return self.strength * min(fade_in, fade_out)
 
 
 class MotionController:
@@ -71,6 +74,67 @@ class MotionController:
             out[name] = Transform(p.x, p.y, spring.position[0], p.sx, p.sy)
         return out, next_state
 
+    def sample_with_contacts(self, t, events=(), cues=(), contact_state=None,
+                             ground_y=0.):
+        """Sample a pose and apply deterministic world-space foot planting.
+
+        Feed the returned contact state into the next chronological sample to
+        preserve planted anchors. Omitting it gives a deterministic fresh sample.
+        """
+        if not isfinite(ground_y):
+            raise ValueError("invalid ground height")
+        events = tuple(events)
+        cues = tuple(cues)
+        pose = self.sample(t, events, cues)
+        if contact_state is not None and not isinstance(contact_state, Mapping):
+            raise TypeError("contact_state must be a mapping of foot names to FootLock values")
+        state = dict(contact_state or {})
+        foot_names = {name for name in ("left_foot", "right_foot") if name in self.rig.bones}
+        if set(state) - foot_names:
+            raise ValueError("contact state contains unknown foot bones")
+        if any(not isinstance(value, FootLock) for value in state.values()):
+            raise ValueError("contact state values must be FootLock instances")
+        contacts = {}
+        channels = {}
+        for event in events:
+            if event.name in ("walk", "run"):
+                channels[event.name] = max(channels.get(event.name, 0.), event.weight(t))
+        locomotion = max(channels.values(), default=0.)
+        if locomotion <= 0.:
+            return pose, {name: FootLock() for name in ("left_foot", "right_foot")
+                          if name in self.rig.bones}
+
+        world = self.rig.world(pose)
+        root_name = next((name for name in self.rig.order
+                          if self.rig.bones[name].parent is None), None)
+        if root_name is None:
+            return pose, {}
+        active_starts = [event.start for event in events
+                         if event.name in ("walk", "run") and event.weight(t) > 0.]
+        elapsed = t - max(active_starts, default=0.)
+        phase = 2. * pi * elapsed * (1.5 + 1.2 * channels.get("run", 0.))
+        corrections = []
+        for name, offset in (("left_foot", 0.), ("right_foot", pi)):
+            if name not in self.rig.bones:
+                continue
+            matrix = world[name]
+            foot = (matrix[2], matrix[5])
+            stride = cos(phase + offset)
+            confidence = locomotion * apply_easing(
+                max(0., min(1., (stride + .12) / .24)), "smoothstep"
+            )
+            previous = state.get(name, FootLock())
+            next_contact, anchor = lock_foot(previous, (foot[0], ground_y), confidence)
+            contacts[name] = next_contact
+            if next_contact.planted:
+                corrections.append((anchor[0] - foot[0], anchor[1] - foot[1]))
+        if corrections:
+            dx = sum(value[0] for value in corrections) / len(corrections)
+            dy = sum(value[1] for value in corrections) / len(corrections)
+            root = pose[root_name]
+            pose[root_name] = Transform(root.x + dx, root.y + dy,
+                                        root.rotation, root.sx, root.sy)
+        return pose, contacts
     def sample(self, t, events=(), cues=()):
         if not isfinite(t) or t < 0:
             raise ValueError("invalid time")

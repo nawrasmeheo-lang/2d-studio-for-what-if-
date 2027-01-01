@@ -28,6 +28,7 @@ class StoryOnlyPlanTests(unittest.TestCase):
             "actors": [{"name": "Ari", "action": "walk", "expression": "scared",
                         "start": (0.2, 0.8), "end": (0.8, 0.8),
                         "speech": [], "dialogue": [{"text": "Hello", "start": 0, "end": 2}]}],
+            "prop_events": [{"prop_name": "Iron sword", "action": "pickup", "start": 1, "end": 1.2, "attachment": "Ari.right_hand"}],
         }, {
             "background": "city", "duration": 4, "mood": "calm",
             "actors": [{"name": "Mira", "action": "idle", "expression": "neutral",
@@ -38,6 +39,7 @@ class StoryOnlyPlanTests(unittest.TestCase):
         director.assert_called_once()
         self.assertEqual(director.call_args.kwargs["target_shots"], 2)
         self.assertEqual(plan["summary"]["character_count"], 2)
+        self.assertEqual(plan["scenes"][0]["prop_events"][0]["prop_name"], "Iron sword")
 
     def test_save_and_load_validated_json(self):
         plan = create_story_plan("A hero walks through the forest.")

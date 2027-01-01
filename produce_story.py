@@ -7,12 +7,14 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+from rig2d.cinematic_orchestrator import inspect_shot, require_approved_shots
 
 from plan_story import plan_story
 from produce_scene import produce_manifest
 from rig2d.dialogue_audio import synthesize_manifest_dialogue
 from rig2d.audio_engine_bridge import mux_audio_track
 from rig2d.procedural_audio import generate_music, scene_effect_tracks
+from rig2d.episode_edit import write_episode_edit
 
 
 MAX_SHOT_SECONDS = 12.0
@@ -33,11 +35,15 @@ def _retime_manifest(path: Path, duration: float) -> None:
     scale = duration / old_duration
     data["duration"] = float(duration)
     for actor in data.get("actors", []):
-        for key in ("motion", "face_events", "phonemes"):
+        for key in ("motion", "face_events", "phonemes", "ik_events"):
             for event in actor.get(key, []):
                 for field in ("start", "end"):
                     if field in event:
                         event[field] = round(float(event[field]) * scale, 4)
+    for event in data.get("prop_events", []):
+        for field in ("start", "end"):
+            if field in event:
+                event[field] = round(float(event[field]) * scale, 4)
     for keyframe in data.get("camera", []):
         if "time" in keyframe:
             keyframe["time"] = round(float(keyframe["time"]) * scale, 4)
@@ -64,15 +70,20 @@ def _srt_timestamp(seconds: float) -> str:
     return f"{hours:02d}:{minutes:02d}:{whole_seconds:02d},{millis:03d}"
 
 
-def write_episode_subtitles(manifests, output_path):
+def write_episode_subtitles(manifests, output_path, edit_plan=None):
     """Write an SRT track from per-shot dialogue cues on the episode timeline."""
     entries = []
     offset = 0.0
+    offsets = {
+        item["shot"]: float(item["episode_in"])
+        for item in (edit_plan or {}).get("timeline", [])
+    }
     for manifest in manifests:
         data = json.loads(Path(manifest).read_text(encoding="utf-8"))
         duration = float(data.get("duration", 0))
         if not math.isfinite(duration) or duration <= 0:
             raise ValueError("subtitle source shot has invalid duration")
+        offset = offsets.get(Path(manifest).name, offset)
         dialogue = data.get("metadata", {}).get("dialogue", [])
         if not isinstance(dialogue, list):
             raise ValueError("subtitle dialogue must be a list")
@@ -89,7 +100,8 @@ def write_episode_subtitles(manifests, output_path):
                     raise ValueError("subtitle cue is outside its source shot")
                 entries.append((offset + start, offset + end,
                                 (name + ": " if name else "") + text))
-        offset += duration
+        if Path(manifest).name not in offsets:
+            offset += duration
     entries.sort(key=lambda item: (item[0], item[1], item[2]))
     target = Path(output_path)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -168,9 +180,65 @@ def _record_cached_shot(shot, manifest, fps, viewport, quality):
     temporary.write_text(json.dumps(payload), encoding="utf-8")
     temporary.replace(marker)
 
+def assemble_episode_video(shot_paths, edit_plan, output, fps, viewport):
+    """Assemble shots with planned hard cuts, crossfades and dip-to-black transitions."""
+    shot_paths = [Path(path) for path in shot_paths]
+    output = Path(output)
+    if not shot_paths:
+        raise ValueError("at least one shot is required")
+    if len(shot_paths) == 1:
+        shutil.copy2(shot_paths[0], output)
+        return output
+    timeline = edit_plan.get("timeline", [])
+    if len(timeline) != len(shot_paths):
+        raise ValueError("edit plan does not match shot count")
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError("FFmpeg is required to assemble multiple shots")
+    filters = []
+    for index in range(len(shot_paths)):
+        filters.append(
+            f"[{index}:v]settb=AVTB,setpts=PTS-STARTPTS,fps={fps},"
+            f"scale={viewport[0]}:{viewport[1]},format=yuv420p[v{index}]"
+        )
+    current = "v0"
+    current_duration = float(timeline[0]["source_out"])
+    for index in range(1, len(shot_paths)):
+        item = timeline[index]
+        transition = item["transition_in"]
+        duration = min(float(transition["duration"]),
+                       max(0.0, current_duration-0.01),
+                       max(0.0, float(item["source_out"])-0.01))
+        label = f"episode{index}"
+        if duration > 0 and transition["type"] in ("crossfade", "dip_to_black"):
+            name = "fadeblack" if transition["type"] == "dip_to_black" else "fade"
+            offset = max(0.0, current_duration-duration)
+            filters.append(
+                f"[{current}][v{index}]xfade=transition={name}:"
+                f"duration={duration:.4f}:offset={offset:.4f}[{label}]"
+            )
+            current_duration += float(item["source_out"])-duration
+        else:
+            filters.append(f"[{current}][v{index}]concat=n=2:v=1:a=0[{label}]")
+            current_duration += float(item["source_out"])
+        current = label
+    command = [ffmpeg, "-y"]
+    for shot in shot_paths:
+        command.extend(["-i", str(shot)])
+    command.extend([
+        "-filter_complex", ";".join(filters), "-map", f"[{current}]", "-an",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+        "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(output),
+    ])
+    subprocess.run(command, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if not output.is_file() or output.stat().st_size <= 0:
+        raise RuntimeError("FFmpeg did not produce the assembled episode")
+    return output
+
+
 def produce_story(story_path, environment, character, output, fps=24,
                   viewport=(1280, 720), quality=2, seconds_per_scene=4.0,
-                  ai_provider=None, narration=None, target_duration_seconds=None, character_assets=None, tts_provider='both', resume=True):
+                  ai_provider=None, narration=None, target_duration_seconds=None, character_assets=None, tts_provider='both', resume=True, planned_manifests=None):
     story_path = Path(story_path).resolve()
     output = Path(output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -179,7 +247,8 @@ def produce_story(story_path, environment, character, output, fps=24,
                     if target_duration_seconds is not None else None)
     if target_duration_seconds is not None and not ai_provider:
         raise ValueError("Select OpenAI or Gemini to generate enough distinct story beats for a long-form episode")
-    manifests = plan_story(
+    manifests = ([Path(path).resolve() for path in planned_manifests]
+                 if planned_manifests is not None else plan_story(
         story_path.read_text(encoding="utf-8"),
         {"default": env_path},
         character,
@@ -187,7 +256,7 @@ def produce_story(story_path, environment, character, output, fps=24,
         ai_provider=ai_provider,
         target_shots=target_shots,
         character_assets=character_assets,
-    )
+    ))
     if not manifests:
         raise ValueError("story planning produced no shots")
     if target_duration_seconds is not None:
@@ -199,19 +268,23 @@ def produce_story(story_path, environment, character, output, fps=24,
             raise ValueError("AI story planner returned too few shots for the requested runtime")
         for manifest_path in manifests:
             _retime_manifest(Path(manifest_path), shot_duration)
+    edit_plan = write_episode_edit(
+        manifests, Path(manifests[0]).parent / "episode_edit_plan.json"
+    )
+    timeline = {item["shot"]: item for item in edit_plan["timeline"]}
     shot_paths = []
+    shot_reviews = []
     dialogue_tracks = []
     effect_tracks = []
-    shot_offset = 0.0
     dialogue_dir = output.with_name(output.stem + ".dialogue")
     for index, manifest in enumerate(manifests, start=1):
         scene_data = json.loads(Path(manifest).read_text(encoding="utf-8"))
         shot_length = float(scene_data.get("duration", seconds_per_scene))
+        shot_offset = float(timeline[Path(manifest).name]["episode_in"])
         effect_tracks.extend(scene_effect_tracks(manifest, output.with_name(output.stem + ".effects"), shot_offset))
         dialogue_tracks.extend(synthesize_manifest_dialogue(
             manifest, dialogue_dir, provider_mode=tts_provider,
             shot_offset=shot_offset, fps=fps, default_provider=ai_provider))
-        shot_offset += shot_length
         shot = output.parent / (output.stem + f".shot-{index:03d}.mp4")
         if not (resume and _valid_cached_shot(shot, manifest, fps, viewport, quality)):
             partial = shot.with_name(shot.stem + ".partial" + shot.suffix)
@@ -221,32 +294,20 @@ def produce_story(story_path, environment, character, output, fps=24,
                 raise RuntimeError(f"shot renderer did not produce a valid file: {partial}")
             partial.replace(shot)
             _record_cached_shot(shot, manifest, fps, viewport, quality)
+        review = inspect_shot(shot, shot_length, viewport,
+                              output.with_name(output.stem + ".shot-reviews"))
+        shot_reviews.append(review)
         shot_paths.append(shot)
-    if len(shot_paths) == 1:
-        shutil.copy2(shot_paths[0], output)
-    else:
-        ffmpeg = shutil.which("ffmpeg")
-        if not ffmpeg:
-            raise RuntimeError("FFmpeg is required to assemble multiple shots")
-        with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".txt",
-                                         dir=output.parent, delete=False) as handle:
-            list_path = Path(handle.name)
-            handle.write("\n".join(_concat_quote(path) for path in shot_paths) + "\n")
-        try:
-            subprocess.run(
-                [ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", str(list_path),
-                 "-c", "copy", str(output)],
-                check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            )
-        finally:
-            list_path.unlink(missing_ok=True)
+    require_approved_shots(shot_reviews)
+    assemble_episode_video(shot_paths, edit_plan, output, fps, viewport)
     audio_tracks = list(dialogue_tracks)
     music_path = output.with_name(output.stem + ".music.wav")
     mood = "calm"
     if manifests:
         first_data = json.loads(Path(manifests[0]).read_text(encoding="utf-8"))
         mood = first_data.get("metadata", {}).get("mood", "calm")
-    generate_music(shot_offset, music_path, mood)
+    episode_duration = float(edit_plan["duration"])
+    generate_music(episode_duration, music_path, mood)
     if narration:
         narration_path = Path(narration).resolve()
         if not narration_path.is_file():
@@ -254,13 +315,14 @@ def produce_story(story_path, environment, character, output, fps=24,
         audio_tracks.append((narration_path, 0.0))
     if audio_tracks or effect_tracks or music_path.is_file():
         muxed = output.with_name(output.stem + ".with-audio" + output.suffix)
-        mux_audio_track(output, muxed, shot_offset, audio_tracks,
+        mux_audio_track(output, muxed, episode_duration, audio_tracks,
                         music=music_path, effects=effect_tracks,
                         music_volume=.12, duck_music=True)
         muxed.replace(output)
-    actual_duration = (float(target_duration_seconds) if target_duration_seconds is not None
-                       else len(manifests) * float(seconds_per_scene))
-    subtitles_path = write_episode_subtitles(manifests, output.with_suffix(".srt"))
+    actual_duration = episode_duration
+    subtitles_path = write_episode_subtitles(
+        manifests, output.with_suffix(".srt"), edit_plan=edit_plan
+    )
     subtitles_embedded = embed_episode_subtitles(output, subtitles_path)
     return {"output": str(output), "subtitles": str(subtitles_path),
             "subtitles_embedded": subtitles_embedded,
@@ -268,7 +330,13 @@ def produce_story(story_path, environment, character, output, fps=24,
             "target_duration_seconds": target_duration_seconds,
             "narration": str(Path(narration).resolve()) if narration else None,
             "dialogue_lines": len(dialogue_tracks), "sound_effects": len(effect_tracks),
-            "music": str(music_path), "tts_provider_mode": tts_provider, "resume_enabled": bool(resume)}
+            "music": str(music_path), "tts_provider_mode": tts_provider,
+            "transitions": sum(1 for item in edit_plan["timeline"]
+                               if item["transition_in"]["duration"] > 0),
+            "edit_plan": str(Path(manifests[0]).parent / "episode_edit_plan.json"),
+            "resume_enabled": bool(resume),
+            "shot_reviews": shot_reviews,
+            "shot_review_directory": str(output.with_name(output.stem + ".shot-reviews"))}
 
 
 def main():

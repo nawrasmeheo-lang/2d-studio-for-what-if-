@@ -15,9 +15,17 @@ class WorldDirectorTests(unittest.TestCase):
             (root / "characters" / "hero" / "character.json").write_text("{}", encoding="utf-8")
             (root / "environments" / "forest").mkdir(parents=True)
             (root / "environments" / "forest" / "background.png").write_bytes(b"fake")
+            (root / "environments" / "forest" / "sword.png").write_bytes(b"sword")
+            (root / "environments" / "forest" / "sword_broken.png").write_bytes(b"broken")
             env = {
                 "version": 1, "size": [1536, 1024],
                 "layers": [{"asset": "background.png", "depth": 1}],
+                "props": [{
+                    "id": "iron-sword", "name": "Iron sword",
+                    "category": "weapons_tools", "asset": "sword.png",
+                    "position": [700, 800], "size": [80, 14],
+                    "states": {"default": "sword.png", "broken": "sword_broken.png"},
+                }],
                 "anchors": {"center": [768, 820], "left": [400, 820]},
             }
             (root / "environments" / "forest" / "environment.json").write_text(
@@ -59,6 +67,10 @@ class WorldDirectorTests(unittest.TestCase):
             self.assertEqual(kwargs["planned_scenes"][0]["duration_seconds"], 5.0)
             self.assertIn("hero", kwargs["character_assets"])
             self.assertTrue((root / "scene_environment_forest.json").is_file())
+            portable = json.loads((root / "scene_environment_forest.json").read_text(encoding="utf-8"))
+            self.assertEqual(portable["props"][0]["id"], "iron-sword")
+            self.assertEqual(portable["props"][0]["states"]["broken"],
+                             "environments/forest/sword_broken.png")
             self.assertTrue((root / "directed_scene_manifest.json").is_file())
 
 

@@ -1,5 +1,5 @@
 """Sequential deterministic performance playback with explicit secondary state."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from copy import deepcopy
 from math import isfinite
 from .motion_controller import MotionController
@@ -7,6 +7,7 @@ from .secondary import Spring,lock_foot,FootLock
 from .render_cache import RenderCache
 from .secondary_rig import SecondaryRig
 from .contact_rig import ContactRig,gait_contacts
+from .actor_ik import sample_ik_targets, bone_attachment
 
 @dataclass
 class PlaybackState:
@@ -20,9 +21,12 @@ class PlaybackState:
         if self.chains is None:self.chains={}
 
 class PerformancePlayer:
-    def __init__(self,character,events=(),cues=(),poses=None,secondary_bones=("torso","head"),chain_bindings=(),wind=(0.,0.),gravity=(0.,30.),leg_bindings=(),face_events=(),phonemes=()):
+    def __init__(self,character,events=(),cues=(),poses=None,secondary_bones=("torso","head"),chain_bindings=(),wind=(0.,0.),gravity=(0.,30.),leg_bindings=(),face_events=(),phonemes=(),ik_events=(),attachment_points=None):
         self.character=character
         self.events=tuple(events);self.cues=tuple(cues);self.face_events=tuple(face_events);self.phonemes=tuple(phonemes)
+        self.ik_events=tuple(ik_events);self.attachment_points=dict(attachment_points or {})
+        self._last_pose=None
+        self._ik_world_transform=None
         self.controller=MotionController(character.rig,poses)
         self.secondary_bones=tuple(secondary_bones)
         self.secondary_rig=SecondaryRig(character.rig,chain_bindings)
@@ -33,6 +37,16 @@ class PerformancePlayer:
         self.cache=RenderCache()
     def reset(self):
         self.state=PlaybackState();self._tick_state=PlaybackState();self._tick_index=0
+        self._last_pose=None
+    def set_ik_world_transform(self, position, anchor=None, scale=None):
+        if callable(position) and anchor is None and scale is None:
+            self._ik_world_transform=position
+            return
+        if (anchor is None or scale is None or len(position) != 2 or len(anchor) != 2
+                or not isfinite(scale) or scale <= 0
+                or not all(isfinite(v) for v in (*position, *anchor))):
+            raise ValueError("invalid actor-to-world IK transform")
+        self._ik_world_transform=(tuple(position),tuple(anchor),float(scale))
     def seek(self,t,fps=60):
         if not isfinite(t) or t<0 or not 1<=fps<=240:raise ValueError("invalid seek")
         self.reset()
@@ -57,8 +71,36 @@ class PerformancePlayer:
         pose,angular=self.controller.secondary_pose(pose,self.state.angular,dt,self.secondary_bones)
         pose,feet=self.contact_rig.step(pose,self.state.feet,gait_contacts(t,self.events))
         pose,chains=self.secondary_rig.step(pose,self.state.chains,dt,self.wind,self.gravity)
+        if self.ik_events:
+            events=self.ik_events
+            if any(event.space == "world" for event in events):
+                if self._ik_world_transform is None:
+                    raise ValueError("world-space IK events require an actor placement")
+                transform=self._ik_world_transform(t) if callable(self._ik_world_transform) else self._ik_world_transform
+                if hasattr(transform, "position") and hasattr(transform, "anchor"):
+                    position,anchor,scale=transform.position,transform.anchor,transform.scale
+                else:
+                    position,anchor,scale=transform
+                def local(point):
+                    return (anchor[0]+(point[0]-position[0])/scale,
+                            anchor[1]+(point[1]-position[1])/scale)
+                events=tuple(replace(
+                    event, target=local(event.target),
+                    target_end=local(event.target_end) if event.target_end is not None else None,
+                    space="rig",
+                ) if event.space == "world" else event for event in events)
+            pose,_=sample_ik_targets(self.character.rig,pose,events,t)
         self.state.angular=angular;self.state.chains=chains;self.state.feet=feet;self.state.time=t
+        self._last_pose=pose
         return pose
+    def attachment_positions(self):
+        """Return named world-space attachment points from the most recently sampled pose."""
+        if self._last_pose is None:
+            return {}
+        return {
+            name: bone_attachment(self.character.rig, self._last_pose, bone, offset)
+            for name, (bone, offset) in self.attachment_points.items()
+        }
     def frame(self,t,size,quality=2,safe=True):
         from .face_animation import sample_expression
         expression = sample_expression(t, self.face_events)

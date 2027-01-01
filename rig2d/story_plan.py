@@ -61,12 +61,16 @@ def _validate_scenes(scenes: Any) -> list[dict]:
                 "speech": actor.get("speech", []),
                 "dialogue": actor.get("dialogue", []),
             })
+        prop_events = scene.get("prop_events", [])
+        if not isinstance(prop_events, list):
+            raise ValueError(f"scene {index} prop_events must be a list")
         result.append({
             "id": f"scene-{index:04d}",
             "duration_seconds": float(duration),
             "location": scene["background"],
             "mood": scene.get("mood", "calm"),
             "characters": clean_actors,
+            "prop_events": prop_events,
             "visual_prompt": (
                 f"2D animated film shot, {scene.get('mood', 'calm')} mood, "
                 f"{scene['background']} setting; show " +
@@ -92,6 +96,7 @@ def validate_story_plan(plan: Any) -> dict:
             "duration": scene.get("duration_seconds"),
             "mood": scene.get("mood", "calm"),
             "actors": scene.get("characters"),
+            "prop_events": scene.get("prop_events", []),
         } if isinstance(scene, dict) else scene for scene in raw_scenes]
     scenes = _validate_scenes(raw_scenes)
     plan["scenes"] = scenes

@@ -20,6 +20,8 @@ from .character_generation import (CharacterBrief, write_generation_request,
 from .character_import import import_character_package
 from .character_identity import create_identity_lock
 from .story_plan import load_story_plan
+from .environment_props import generate_environment_props
+from .asset_pipeline import generate_asset, inspect_png, write_asset_quality_report
 
 
 def _slug(value: str) -> str:
@@ -28,17 +30,11 @@ def _slug(value: str) -> str:
 
 
 def _valid_png(path: Path, *, transparent: bool = False) -> bool:
-    if not path.is_file():
-        return False
+    """Return true only for decodable PNGs with visible content and required alpha."""
     try:
-        with Image.open(path) as image:
-            image.load()
-            if image.format != "PNG" or image.width < 64 or image.height < 64:
-                return False
-            if transparent and image.convert("RGBA").getchannel("A").getextrema()[0] != 0:
-                return False
+        inspect_png(path, transparent=transparent)
         return True
-    except Exception:
+    except (OSError, ValueError):
         return False
 
 
@@ -88,16 +84,12 @@ EXACT CHARACTER NAMES:
 
 
 def _generate_or_resume(prompt: str, path: Path, provider: str, *, transparent: bool,
-                        resume: bool, size: str = "1024x1024") -> None:
-    if resume and _valid_png(path, transparent=transparent):
-        return
-    generate_image(prompt, path, provider=provider, size=size,
-                   transparent_background=transparent)
-    if not _valid_png(path, transparent=transparent):
-        raise ValueError(
-            f"Generated asset {path.name} is not a valid {'transparent ' if transparent else ''}PNG. "
-            "The provider must return a real PNG with the requested alpha channel."
-        )
+                        resume: bool, size: str = "1024x1024") -> dict:
+    """Generate one prompt-bound asset, retry provider failures, and validate before commit."""
+    return generate_asset(
+        prompt, path, provider, generate_image,
+        transparent=transparent, size=size, resume=resume, attempts=3,
+    )
 
 
 def _generate_character(brief_data: dict, root: Path, provider: str, resume: bool) -> Path:
@@ -207,28 +199,70 @@ def _generate_environment(location: str, scenes: list[dict], root: Path,
         "readable silhouettes and lighting suitable for compositing animated characters."
     )
     image_path = folder / "background.png"
-    _generate_or_resume(prompt, image_path, provider, transparent=False,
-                        resume=resume, size="1536x1024")
+    # Preserve an existing, user-authored/legacy background when refreshing its
+    # environment manifest. It has no prompt sidecar, so it cannot be safely
+    # attributed to the current prompt; validating it is safer than overwriting it.
+    legacy_background = resume and image_path.is_file() and not image_path.with_name(image_path.name + ".asset.json").is_file()
+    if legacy_background:
+        inspect_png(image_path)
+    else:
+        _generate_or_resume(prompt, image_path, provider, transparent=False,
+                            resume=resume, size="1536x1024")
     with Image.open(image_path) as image:
         environment_size = list(image.size)
-    manifest = {
-        "version": 1, "size": environment_size,
-        "layers": [{"asset": "background.png", "depth": 1.0}],
-        "anchors": {
-            "center": [960.0, 820.0], "left": [480.0, 820.0],
-            "right": [1440.0, 820.0],
-        },
-    }
     path = folder / "environment.json"
+    existing = {}
+    if path.is_file():
+        try:
+            candidate = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(candidate, dict) and candidate.get("version") == 1:
+                existing = candidate
+        except (OSError, ValueError, TypeError):
+            existing = {}
+    layers = existing.get("layers", [])
+    if not isinstance(layers, list):
+        layers = []
+    background_layer = next(
+        (dict(layer) for layer in layers
+         if isinstance(layer, dict) and layer.get("asset") == "background.png"),
+        {"asset": "background.png", "depth": 1.0},
+    )
+    preserved_layers = [
+        layer for layer in layers
+        if isinstance(layer, dict) and layer.get("asset") != "background.png"
+    ]
+    anchors = existing.get("anchors")
+    if not isinstance(anchors, dict) or not anchors:
+        anchors = {
+            "center": [environment_size[0] / 2, environment_size[1] * 0.8],
+            "left": [environment_size[0] * 0.25, environment_size[1] * 0.8],
+            "right": [environment_size[0] * 0.75, environment_size[1] * 0.8],
+        }
+    manifest = dict(existing)
+    manifest.update({
+        "version": 1, "size": environment_size,
+        "layers": [background_layer] + preserved_layers,
+        "anchors": anchors,
+    })
+    if not isinstance(manifest.get("props", []), list):
+        manifest["props"] = []
     path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     return path
 
 
 def generate_character_world(story_plan_path: str | Path, output_dir: str | Path, *,
-                             provider: str = "openai", resume: bool = True) -> dict:
+                             provider: str = "openai", resume: bool = True,
+                             generate_props: bool = True, max_props_per_environment: int = 12,
+                             prop_mode: str = "scene") -> dict:
     """Generate character concept/rig packages and scene environments from a story plan."""
     if provider not in {"openai", "gemini"}:
         raise ValueError("provider must be openai or gemini")
+    if type(generate_props) is not bool:
+        raise ValueError("generate_props must be boolean")
+    if type(max_props_per_environment) is not int or not 1 <= max_props_per_environment <= 24:
+        raise ValueError("max_props_per_environment must be between 1 and 24")
+    if prop_mode not in {"scene", "building", "complete"}:
+        raise ValueError("prop_mode must be scene, building or complete")
     plan = load_story_plan(story_plan_path)
     root = Path(output_dir).expanduser().resolve()
     root.mkdir(parents=True, exist_ok=True)
@@ -241,9 +275,64 @@ def generate_character_world(story_plan_path: str | Path, output_dir: str | Path
         )
         character_assets[brief["name"]] = lock
     environments = {}
+    environment_props = {}
     for location in plan["locations"]:
         path = _generate_environment(location, plan["scenes"], root, provider, resume)
         environments[location] = path.relative_to(root).as_posix()
+        if generate_props:
+            context_parts = []
+            for scene in plan["scenes"]:
+                if scene.get("location") != location:
+                    continue
+                context_parts.append(scene.get("visual_prompt", ""))
+                if scene.get("prop_events"):
+                    context_parts.append("Required prop actions: " + json.dumps(
+                        scene["prop_events"], ensure_ascii=False
+                    ))
+            context = "; ".join(part for part in context_parts if part)
+            location_events = [
+                event for scene in plan["scenes"] if scene.get("location") == location
+                for event in scene.get("prop_events", []) if isinstance(event, dict)
+            ]
+            required_props = list(dict.fromkeys(
+                event["prop_name"] for event in location_events
+                if isinstance(event.get("prop_name"), str)
+            ))
+            state_for_action = {
+                "open": "open", "close": "closed", "activate": "active",
+                "deactivate": "inactive", "break": "broken", "repair": "default",
+            }
+            required_states = {}
+            for event in location_events:
+                name = event.get("prop_name")
+                action = event.get("action")
+                state = event.get("state") if action == "set_state" else state_for_action.get(action)
+                if isinstance(name, str) and isinstance(state, str):
+                    required_states.setdefault(name, []).append(state)
+            generated = generate_environment_props(
+                path, context or ("A story location: " + location), provider=provider,
+                max_props=max_props_per_environment, resume=resume, mode=prop_mode,
+                include_blueprints=True, required_props=required_props,
+                required_states=required_states,
+            )
+            environment_props[location] = {
+                "prop_count": len(generated["props"]),
+                "blueprint_count": len(generated.get("blueprints", [])),
+                "manifest": path.relative_to(root).as_posix(),
+            }
+    quality_assets = []
+    for asset_path in sorted(root.rglob("*.png")):
+        relative = asset_path.relative_to(root).as_posix()
+        is_character_layer = relative.startswith("characters/") and "/layers/" in relative
+        quality_assets.append({
+            **inspect_png(asset_path, transparent=is_character_layer),
+            "relative_path": relative,
+            "asset_kind": "character_layer" if is_character_layer else (
+                "environment" if relative.startswith("environments/") else "prop_or_other"
+            ),
+        })
+    quality_report = write_asset_quality_report(root, quality_assets)
+
     roster_path = root / "character_roster.json"
     roster_path.write_text(json.dumps(character_assets, ensure_ascii=False, indent=2), encoding="utf-8")
     result = {
@@ -252,9 +341,12 @@ def generate_character_world(story_plan_path: str | Path, output_dir: str | Path
         "characters": {name: value["asset"] for name, value in character_assets.items()},
         "character_roster": str(roster_path),
         "environments": environments,
+        "environment_props": environment_props,
+        "asset_quality_report": str(quality_report),
+        "asset_count": len(quality_assets),
         "output_dir": str(root),
         "resume_enabled": resume,
-        "note": "Image-model layer alignment and anatomy still require visual review before final film export.",
+        "note": "Image-model layer alignment, prop appearance and object placement still require visual review before final film export.",
     }
     (root / "world_manifest.json").write_text(
         json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"

@@ -193,8 +193,25 @@ class Editor(QMainWindow):
         self.scene_background_images = {}
         self.scene_actor_poses = {}
         self.rigged_character_path = ''
-        from rig2d.specialized_renderer import SpecializedRenderEngine
-        self.render_engine = SpecializedRenderEngine()
+        from rig2d.addon_runtime import Runtime
+        from rig2d.addon_discovery import install
+        from rig2d.addon_host import create_engine
+        self.addon_runtime = Runtime()
+        self.addon_startup_errors = []
+        try:
+            install(self.addon_runtime, Path(__file__).resolve().parent / "addons")
+            for addon_name in self.addon_runtime.order():
+                try:
+                    self.addon_runtime.enable(addon_name)
+                except Exception as exc:
+                    self.addon_startup_errors.append(f"{addon_name}: {exc}")
+        except Exception as exc:
+            self.addon_startup_errors.append(str(exc))
+        self.render_engine = create_engine(
+            self.addon_runtime.contributions, "pro-render.engine",
+            self.create_builtin_render_engine,
+        )
+        self.active_render_engine_id = "pro-render.engine"
         self.active_scene = 0
         self.frame_count = 240
         self.fps = 24
@@ -274,6 +291,7 @@ class Editor(QMainWindow):
         ai_layout.setContentsMargins(4, 4, 4, 4)
         self.build_prop_panel(ai_layout)
         self.build_ai_panel(ai_layout)
+        self.mount_addon_contributions(ai_layout)
         ai_scroll.setWidget(ai_panel)
         workspace.addWidget(ai_scroll)
         workspace.setStretchFactor(0, 1)
@@ -633,6 +651,15 @@ class Editor(QMainWindow):
         self.render_backend_status = QLabel()
         self.refresh_render_backend_status()
         render_layout.addWidget(self.render_backend_status)
+        render_layout.addWidget(QLabel("Rendering engine"))
+        self.render_engine_choice = QComboBox()
+        self.render_engine_choice.addItem("Built-in fallback", "")
+        for item in self.addon_runtime.contributions.snapshot("render.engine"):
+            self.render_engine_choice.addItem(item.contribution.title, item.id)
+        selected = self.render_engine_choice.findData(self.active_render_engine_id)
+        self.render_engine_choice.setCurrentIndex(max(0, selected))
+        self.render_engine_choice.currentIndexChanged.connect(self.select_render_engine)
+        render_layout.addWidget(self.render_engine_choice)
         quality_label = QLabel("Final export: Quality 4/4 · H.264 CRF 12 · Slow preset · High profile")
         quality_label.setWordWrap(True)
         quality_label.setStyleSheet("color:#79dfb0;font-weight:600;")
@@ -677,6 +704,72 @@ class Editor(QMainWindow):
         renderbtn=QPushButton("AI: Render complete episode"); renderbtn.clicked.connect(self.ai_render_episode); form.addRow(renderbtn)
         self.ai_status=QLabel("Keys: OPENAI_API_KEY and GEMINI_API_KEY are read from environment variables.")
         form.addRow(self.ai_status); parent.addWidget(group)
+    @staticmethod
+    def create_builtin_render_engine():
+        from rig2d.specialized_renderer import SpecializedRenderEngine
+        return SpecializedRenderEngine()
+
+    def select_render_engine(self, index):
+        if not hasattr(self, "render_engine_choice"):
+            return
+        engine_id = self.render_engine_choice.itemData(index)
+        from rig2d.addon_host import create_engine
+        try:
+            engine = create_engine(
+                self.addon_runtime.contributions, engine_id,
+                self.create_builtin_render_engine,
+            )
+            self.render_engine = engine
+            self.active_render_engine_id = engine_id or ""
+            self.refresh_render_backend_status()
+            self.statusBar().showMessage(
+                "Rendering engine: " + (self.render_engine_choice.currentText()), 3000
+            )
+        except Exception as exc:
+            QMessageBox.warning(self, "Engine unavailable", str(exc))
+            fallback_index = self.render_engine_choice.findData("")
+            if fallback_index >= 0 and fallback_index != index:
+                self.render_engine_choice.blockSignals(True)
+                self.render_engine_choice.setCurrentIndex(fallback_index)
+                self.render_engine_choice.blockSignals(False)
+                self.render_engine = self.create_builtin_render_engine()
+                self.active_render_engine_id = ""
+
+    def mount_addon_contributions(self, parent):
+        from PySide6.QtWidgets import QWidget
+        panels = self.addon_runtime.contributions.snapshot("ui.panel")
+        for item in panels:
+            try:
+                widget = item.contribution.factory(parent)
+                if not isinstance(widget, QWidget):
+                    raise TypeError("panel factory must return QWidget")
+                parent.addWidget(widget)
+            except Exception as exc:
+                self.addon_startup_errors.append(item.id + ": " + str(exc))
+        actions = (
+            self.addon_runtime.contributions.snapshot("ui.command")
+            + self.addon_runtime.contributions.snapshot("tool")
+        )
+        if actions:
+            group = QGroupBox("ADDON TOOLS & COMMANDS")
+            action_layout = QVBoxLayout(group)
+            for item in actions:
+                button = QPushButton(item.contribution.title)
+                button.clicked.connect(
+                    lambda checked=False, contribution=item: self.run_addon_action(contribution)
+                )
+                action_layout.addWidget(button)
+            parent.addWidget(group)
+
+    def run_addon_action(self, item):
+        from rig2d.addon_host import invoke_action
+        try:
+            result = invoke_action(item, self)
+            if isinstance(result, str) and result:
+                self.tool_status(result)
+        except Exception as exc:
+            QMessageBox.warning(self, "Addon action failed", str(exc))
+
     def refresh_render_backend_status(self):
         backend = self.render_engine.report()["backend"]
         native = "Native Direct2D/D3D11 available" if backend.get("hardware_available") else "CPU fallback active"

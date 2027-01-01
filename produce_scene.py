@@ -21,7 +21,9 @@ def produce_manifest(scene_path,output,viewport=(640,360),fps=24,quality=2,safe=
         players[actor.id]=PerformancePlayer(load_character(character_path),events=actor.motion,
                                             face_events=actor.face_events,
                                             chain_bindings=actor.chain_bindings,
-                                            phonemes=actor.phonemes)
+                                            phonemes=actor.phonemes,
+                                            ik_events=actor.ik_events,
+                                            attachment_points=actor.attachment_points)
     return produce_scene(scene,renderer,players,output,viewport,fps,music=music,quality=quality,safe=safe)
 
 def main():

@@ -11,10 +11,14 @@ def main():
     parser.add_argument("output", help="directory for generated character and environment packages")
     parser.add_argument("--provider", choices=("openai", "gemini"), default="openai")
     parser.add_argument("--no-resume", action="store_true")
+    parser.add_argument("--no-props", action="store_true", help="skip automatic environment prop generation")
+    parser.add_argument("--max-props-per-environment", type=int, default=12)
+    parser.add_argument("--prop-mode", choices=("scene", "building", "complete"), default="scene")
     args = parser.parse_args()
     result = generate_character_world(
         args.story_plan, args.output, provider=args.provider,
-        resume=not args.no_resume,
+        resume=not args.no_resume, generate_props=not args.no_props,
+        max_props_per_environment=args.max_props_per_environment, prop_mode=args.prop_mode,
     )
     print(json.dumps(result, ensure_ascii=False, indent=2))
 

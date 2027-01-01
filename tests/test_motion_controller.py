@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from rig2d.core import Bone, Rig, Transform
 from rig2d.motion_controller import MotionController, MotionEvent
+from rig2d.secondary import FootLock
 
 
 class ReferenceMotionTests(unittest.TestCase):
@@ -73,6 +74,50 @@ class ReferenceMotionTests(unittest.TestCase):
             MotionEvent(0, 1, "attack", travel=10)
         with self.assertRaises(ValueError):
             MotionEvent(0, 1, "walk", fade_in=-.1)
+
+
+    def test_motion_event_uses_hold_envelope_not_sine_pulse(self):
+        event = MotionEvent(0, 2, "block", fade_in=.2, fade_out=.2)
+        self.assertAlmostEqual(event.weight(.5), 1.0)
+        self.assertAlmostEqual(event.weight(1.0), 1.0)
+        self.assertLess(event.weight(.05), event.weight(.1))
+        self.assertLess(event.weight(1.95), event.weight(1.8))
+
+    def test_contact_aware_sampling_returns_stable_foot_anchors(self):
+        event = MotionEvent(0, 2, "walk", strength=1.0, travel=80)
+        pose, contacts = self.controller.sample_with_contacts(
+            .35, (event,), ground_y=0.0
+        )
+        self.assertEqual(set(contacts), {"left_foot", "right_foot"})
+        self.assertTrue(any(state.planted for state in contacts.values()))
+        pose2, contacts2 = self.controller.sample_with_contacts(
+            .38, (event,), contact_state=contacts, ground_y=0.0
+        )
+        for name, state in contacts2.items():
+            if state.planted and contacts[name].planted:
+                self.assertEqual(state.anchor, contacts[name].anchor)
+        self.assertIn("root", pose2)
+        _, released = self.controller.sample_with_contacts(
+            2.1, (event,), contact_state=contacts2, ground_y=0.0
+        )
+        self.assertFalse(any(state.planted for state in released.values()))
+
+    def test_contact_sampling_rejects_malformed_state(self):
+        event = MotionEvent(0, 2, "walk", travel=80)
+        with self.assertRaises(TypeError):
+            self.controller.sample_with_contacts(.4, (event,), contact_state=[])
+        with self.assertRaises(ValueError):
+            self.controller.sample_with_contacts(.4, (event,), contact_state={"left_foot": "planted"})
+        with self.assertRaises(ValueError):
+            self.controller.sample_with_contacts(.4, (event,), contact_state={"unknown_foot": FootLock()})
+
+    def test_contact_sampling_is_deterministic_and_validates_ground(self):
+        event = MotionEvent(0, 2, "run", travel=120)
+        a = self.controller.sample_with_contacts(.4, (event,), ground_y=0.0)
+        b = self.controller.sample_with_contacts(.4, (event,), ground_y=0.0)
+        self.assertEqual(a, b)
+        with self.assertRaises(ValueError):
+            self.controller.sample_with_contacts(.4, (event,), ground_y=float("nan"))
 
 
 if __name__ == "__main__":

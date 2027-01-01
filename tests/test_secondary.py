@@ -43,4 +43,28 @@ class SecondaryTests(unittest.TestCase):
         with self.assertRaises(ValueError):SecondaryChain([0])
         with self.assertRaises(ValueError):spring_step(Spring((0,0)),(0,0),-.1)
 
+    def test_secondary_chain_remains_finite_after_large_time_step(self):
+        chain = SecondaryChain([12, 8, 5], frequency=9, damping=.8)
+        state = chain.rest((0, 0))
+        result = chain.step(state, (25, 10), (0, 1), .75, wind=(20, 0))
+        self.assertTrue(all(all(abs(v) < 1e6 for v in p) for p in result.points))
+        for a, b, length in zip(result.points, result.points[1:], chain.lengths):
+            self.assertAlmostEqual(hypot(b[0] - a[0], b[1] - a[1]), length)
+
+    def test_foot_contact_rejects_non_finite_confidence(self):
+        with self.assertRaises(ValueError):
+            lock_foot(FootLock(), (0, 0), float("nan"))
+
+    def test_foot_lock_rejects_invalid_anchor_and_planted_flag(self):
+        with self.assertRaises(ValueError):
+            FootLock((float("inf"), 0), True)
+        with self.assertRaises(ValueError):
+            FootLock((0, 0), 1)
+
+    def test_lock_foot_rejects_invalid_state_and_threshold(self):
+        with self.assertRaises(TypeError):
+            lock_foot(None, (0, 0), 0.8)
+        with self.assertRaises(ValueError):
+            lock_foot(FootLock(), (0, 0), 0.8, threshold=float("nan"))
+
 if __name__=="__main__":unittest.main()
