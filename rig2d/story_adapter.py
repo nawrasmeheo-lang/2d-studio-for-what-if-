@@ -14,6 +14,7 @@ from director import direct_story
 from .ai_story_director import direct_story_with_ai
 from .environment_manifest import load_environment
 from .character_identity import resolve_character_identity
+from .prop_system import PropEvent
 
 
 _ACTION_MOTION = {
@@ -44,6 +45,39 @@ def _safe_relative(root: Path, value: str) -> str:
 def _slug(value: str) -> str:
     value = re.sub(r"[^a-zA-Z0-9_-]+", "-", value.strip()).strip("-_").lower()
     return value[:32] or "story"
+
+def resolve_prop_events(shot: dict, environment) -> list[dict]:
+    """Resolve AI-named prop actions against a generated environment manifest."""
+    raw_events = shot.get("prop_events", [])
+    if not isinstance(raw_events, list):
+        raise ValueError("shot prop_events must be a list")
+    by_id = {prop.id: prop for prop in environment.props}
+    by_name = {prop.name.casefold(): prop for prop in environment.props}
+    resolved = []
+    width, height = environment.size
+    for raw in raw_events:
+        if not isinstance(raw, dict):
+            raise ValueError("story prop event must be an object")
+        name = raw.get("prop_name", raw.get("prop_id"))
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("story prop event requires prop_name")
+        slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", name.strip()).strip("-_").lower()[:48]
+        prop = by_id.get(slug) or by_name.get(name.strip().casefold())
+        if prop is None:
+            raise ValueError("story prop '" + name + "' is not present in the generated environment")
+        event = {key: value for key, value in raw.items() if key not in {"prop_name", "prop_id"}}
+        event["prop_id"] = prop.id
+        if "position" in event:
+            point = event["position"]
+            if not isinstance(point, (list, tuple)) or len(point) != 2:
+                raise ValueError("story prop event position must be normalized")
+            event["position"] = [round(float(point[0]) * width, 3),
+                                 round(float(point[1]) * height, 3)]
+        PropEvent(**event)
+        resolved.append(event)
+    return resolved
+
+
 
 
 def plan_story(
@@ -83,6 +117,7 @@ def plan_story(
             "actors": item["characters"],
             "shot_type": item.get("shot_type", "wide"),
             "camera_direction": item.get("camera_direction", ""),
+            "prop_events": item.get("prop_events", []),
         } for item in planned_scenes]
     else:
         directed = (direct_story_with_ai(story, seconds_per_scene, provider=ai_provider, target_shots=target_shots)
@@ -108,6 +143,7 @@ def plan_story(
         shot_duration = float(shot.get("duration", seconds_per_scene))
         if shot_duration <= 0:
             raise ValueError("shot duration must be positive")
+        prop_events_manifest = resolve_prop_events(shot, env)
         center = [env.size[0] / 2, env.size[1] / 2]
         shot_type = shot.get("shot_type", "wide")
         zoom_start = {"wide": 0.92, "medium": 1.0, "close-up": 1.22, "action": 1.08}.get(shot_type, 1.0)
@@ -186,6 +222,7 @@ def plan_story(
             "environment": os_rel(env_path, destination_root),
             "duration": shot_duration,
             "actors": actors_manifest,
+            "prop_events": prop_events_manifest,
             "camera": camera,
             "metadata": {
                 "source": "story_adapter", "shot": index, "place": place,
