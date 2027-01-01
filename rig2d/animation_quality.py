@@ -15,7 +15,8 @@ def analyze_pose_sequence(rig, frames, fps=24, max_foot_slide=10.0,
     largest relative change in a bone transform's local X/Y scale from rest.
     """
     settings = (fps, max_foot_slide, max_bone_length_error)
-    if (not all(isfinite(value) for value in settings) or fps <= 0
+    if (any(isinstance(value, bool) or not isinstance(value, (int, float))
+            or not isfinite(value) for value in settings) or fps <= 0
             or max_foot_slide < 0 or max_bone_length_error < 0):
         raise ValueError("invalid animation quality settings")
     try:
@@ -37,7 +38,8 @@ def analyze_pose_sequence(rig, frames, fps=24, max_foot_slide=10.0,
         time = frame.get("time")
         pose = frame.get("pose", {})
         contacts = frame.get("contacts", {})
-        if not isinstance(time, (int, float)) or not isfinite(time) or time < 0:
+        if (isinstance(time, bool) or not isinstance(time, (int, float))
+                or not isfinite(time) or time < 0):
             raise ValueError("frame time must be finite and non-negative")
         if previous_time is not None and time <= previous_time:
             raise ValueError("frame times must be strictly increasing")
@@ -53,8 +55,9 @@ def analyze_pose_sequence(rig, frames, fps=24, max_foot_slide=10.0,
                 raise ValueError("pose contains unknown bone: " + str(name))
             if not isinstance(transform, Transform):
                 raise ValueError("pose values must be Transform instances")
-            if not all(isfinite(value) for value in
-                       (transform.x, transform.y, transform.rotation, transform.sx, transform.sy)):
+            values = (transform.x, transform.y, transform.rotation, transform.sx, transform.sy)
+            if any(isinstance(value, bool) or not isinstance(value, (int, float))
+                   or not isfinite(value) for value in values):
                 raise ValueError("pose transforms must contain finite values")
             rest = rig.bones[name].rest
             scale_error = max(
