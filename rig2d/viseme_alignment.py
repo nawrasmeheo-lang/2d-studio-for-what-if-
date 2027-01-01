@@ -162,3 +162,91 @@ def align_text_to_visemes(text: str, start: float, duration: float) -> list[dict
     events[0]["start"] = round(start, 4)
     events[-1]["end"] = round(start + duration, 4)
     return events
+
+
+def align_audio_to_visemes(text: str, start: float, duration: float,
+                            audio_path, *, frame_ms: int = 10) -> list[dict]:
+    """Use synthesized-waveform pauses to refine text-derived viseme timing."""
+    import wave
+    import math
+    from pathlib import Path
+    if not math.isfinite(start) or start < 0:
+        raise ValueError("start must be a finite non-negative time")
+    if not math.isfinite(duration) or duration <= 0:
+        raise ValueError("duration must be a finite positive value")
+    if not isinstance(frame_ms, int) or isinstance(frame_ms, bool) or frame_ms < 5:
+        raise ValueError("frame_ms must be an integer of at least 5")
+    try:
+        with wave.open(str(Path(audio_path)), "rb") as wav:
+            channels, width, rate, count = (wav.getnchannels(), wav.getsampwidth(),
+                                            wav.getframerate(), wav.getnframes())
+            if channels < 1 or width not in (1, 2, 3, 4) or rate <= 0:
+                return align_text_to_visemes(text, start, duration)
+            raw = wav.readframes(count)
+        import audioop
+        frame_samples = max(1, round(rate * frame_ms / 1000))
+        stride = frame_samples * channels * width
+        energies = [audioop.rms(raw[i:i + stride], width)
+                    for i in range(0, len(raw) - channels * width + 1, stride)]
+        peak = max(energies, default=0)
+        if peak <= 0:
+            return align_text_to_visemes(text, start, duration)
+        threshold = max(peak * 0.12, {1: 1, 2: 180, 3: 180, 4: 180}[width])
+        active = [energy >= threshold for energy in energies]
+        # Bridge brief stop closures; retain meaningful inter-word pauses.
+        max_gap = max(1, round(60 / frame_ms))
+        i = 0
+        while i < len(active):
+            if active[i]:
+                i += 1
+                continue
+            j = i
+            while j < len(active) and not active[j]:
+                j += 1
+            if i > 0 and j < len(active) and j - i <= max_gap:
+                active[i:j] = [True] * (j - i)
+            i = j
+        regions, i = [], 0
+        while i < len(active):
+            if not active[i]:
+                i += 1
+                continue
+            j = i + 1
+            while j < len(active) and active[j]:
+                j += 1
+            left, right = i * frame_ms / 1000, min(duration, j * frame_ms / 1000)
+            if right > left:
+                regions.append((left, right))
+            i = j
+        if not regions:
+            return align_text_to_visemes(text, start, duration)
+        shapes = text_to_visemes(text)
+        vowels = {"AA","AE","AH","AO","AW","AY","EH","ER","EY","IH","IY","OW","OY","UH","UW"}
+        closures = {"B","P","M","T","D","K","G","Q"}
+        fricatives = {"F","V","TH","DH","S","Z","SH","ZH","CH","JH","HH","KH"}
+        weights = [1.42 if s in vowels else 0.42 if s in closures
+                   else 0.72 if s in fricatives else 0.82 for s in shapes]
+        voiced_total = sum(right - left for left, right in regions)
+        def expand(position):
+            remaining = max(0.0, min(voiced_total, position))
+            for left, right in regions:
+                width_s = right - left
+                if remaining <= width_s:
+                    return left + remaining
+                remaining -= width_s
+            return regions[-1][1]
+        events, cursor = [], 0.0
+        for shape, weight in zip(shapes, weights):
+            span = voiced_total * weight / sum(weights)
+            left, right = expand(cursor), expand(cursor + span)
+            if right > left:
+                events.append({"start": round(start + left, 4),
+                               "end": round(start + right, 4), "shape": shape})
+            cursor += span
+        if not events:
+            return align_text_to_visemes(text, start, duration)
+        events[0]["start"] = round(start + regions[0][0], 4)
+        events[-1]["end"] = round(start + regions[-1][1], 4)
+        return events
+    except (OSError, EOFError, wave.Error, ValueError, ImportError):
+        return align_text_to_visemes(text, start, duration)
