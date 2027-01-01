@@ -657,7 +657,7 @@ class Editor(QMainWindow):
         rosterbtn=QPushButton("Browse roster JSON"); rosterbtn.clicked.connect(lambda:self.pick_file(self.character_roster,"JSON files (*.json)")); rosterrow.addWidget(rosterbtn)
         form.addRow("Character roster (name to asset / voice identity, optional)",rosterrow)
         storybtn=QPushButton("AI: Plan story into scenes"); storybtn.clicked.connect(self.ai_plan_story); form.addRow(storybtn)
-        worldbtn=QPushButton("AI: Generate characters + environments"); worldbtn.clicked.connect(self.ai_generate_character_world); form.addRow(worldbtn)
+        worldbtn=QPushButton("AI: Generate characters + environments"); worldbtn.clicked.connect(self.ai_generate_character_world); form.addRow(worldbtn)\n        rigbtn=QPushButton("AI: Export Rig2D character reference"); rigbtn.clicked.connect(self.ai_export_rig_reference); form.addRow(rigbtn)
         directbtn=QPushButton("AI: Direct + animate from world package"); directbtn.clicked.connect(self.ai_direct_world); form.addRow(directbtn)
         self.image_prompt=QLineEdit(); self.image_prompt.setPlaceholderText("Describe an original 2D background or concept image")
         form.addRow("Image prompt",self.image_prompt)
@@ -760,6 +760,29 @@ class Editor(QMainWindow):
                 "plan": str(Path(output).resolve()),
                 "summary": plan["summary"],
                 "resumed": plan["checkpoint"]["resumed"],
+            }, ensure_ascii=False, indent=2)
+        self.run_ai(work)
+
+    def ai_export_rig_reference(self):
+        folder = QFileDialog.getExistingDirectory(
+            self, "Choose Rig2D reference output folder", "output")
+        if not folder:
+            return
+        def work():
+            from rig2d.character_generation import build_rig_reference_prompt, rig_reference_schema
+            target = Path(folder)
+            target.mkdir(parents=True, exist_ok=True)
+            prompt_path = target / "rig_reference_prompt.txt"
+            schema_path = target / "rig_schema.json"
+            prompt_path.write_text(build_rig_reference_prompt(), encoding="utf-8")
+            schema_path.write_text(
+                json.dumps(rig_reference_schema(), ensure_ascii=False, indent=2),
+                encoding="utf-8")
+            return json.dumps({
+                "prompt": str(prompt_path),
+                "schema": str(schema_path),
+                "bones": 15,
+                "layers": 14,
             }, ensure_ascii=False, indent=2)
         self.run_ai(work)
 
