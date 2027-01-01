@@ -19,11 +19,15 @@ class MotionEvent:
     name: str
     strength: float = 1.
     travel: float = 0.
+    fade_in: float = 0.12
+    fade_out: float = 0.12
 
     def __post_init__(self):
-        if not all(isfinite(x) for x in (self.start, self.end, self.strength, self.travel)):
+        if not all(isfinite(x) for x in (self.start, self.end, self.strength, self.travel,
+                                         self.fade_in, self.fade_out)):
             raise ValueError("invalid event")
-        if self.start < 0 or self.end <= self.start or not 0 <= self.strength <= 1:
+        if (self.start < 0 or self.end <= self.start or not 0 <= self.strength <= 1
+                or self.fade_in < 0 or self.fade_out < 0):
             raise ValueError("invalid event")
         if self.name not in MOTION_NAMES:
             raise ValueError("unknown motion " + str(self.name))
@@ -38,7 +42,12 @@ class MotionEvent:
         if not self.start <= t < self.end:
             return 0.
         phase = (t-self.start)/(self.end-self.start)
-        return self.strength*sin(pi*phase)**2
+        def smoothstep(value):
+            value = max(0., min(1., value))
+            return value*value*(3.-2.*value)
+        fade_in = 1. if self.fade_in == 0 else smoothstep((t-self.start)/self.fade_in)
+        fade_out = 1. if self.fade_out == 0 else smoothstep((self.end-t)/self.fade_out)
+        return self.strength*sin(pi*phase)**2*min(fade_in, fade_out)
 
 
 class MotionController:
