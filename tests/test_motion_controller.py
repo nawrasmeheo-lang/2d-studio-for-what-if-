@@ -67,6 +67,30 @@ class ReferenceMotionTests(unittest.TestCase):
         self.assertLess(event.weight(2.98), event.weight(2.7))
         self.assertAlmostEqual(event.weight(2.), 1., places=7)
 
+    def test_motion_fade_curves_are_configurable(self):
+        smooth = MotionEvent(0, 2, "talk", fade_in=.5, fade_out=.5,
+                             fade_curve="smoothstep")
+        smoother = MotionEvent(0, 2, "talk", fade_in=.5, fade_out=.5,
+                               fade_curve="smootherstep")
+        self.assertLess(smoother.weight(.125), smooth.weight(.125))
+        self.assertGreater(smoother.weight(.375), smooth.weight(.375))
+        self.assertEqual(smoother.weight(0), 0.0)
+        self.assertEqual(smoother.weight(2), 0.0)
+        self.assertAlmostEqual(smoother.weight(.5), 1.0)
+
+    def test_easing_presets_are_bounded_and_monotonic(self):
+        from rig2d.easing import apply_easing
+        for curve in ("ease_in_cubic", "ease_out_cubic", "ease_in_out_cubic", "sine"):
+            samples = [apply_easing(i / 100, curve) for i in range(101)]
+            self.assertEqual(samples[0], 0.0)
+            self.assertEqual(samples[-1], 1.0)
+            self.assertTrue(all(0.0 <= value <= 1.0 for value in samples))
+            self.assertEqual(samples, sorted(samples))
+
+    def test_invalid_fade_curve_is_rejected(self):
+        with self.assertRaises(ValueError):
+            MotionEvent(0, 1, "talk", fade_curve="springy-mystery")
+
     def test_invalid_motion_and_non_locomotion_travel_rejected(self):
         with self.assertRaises(ValueError):
             MotionEvent(0, 1, "teleport")
