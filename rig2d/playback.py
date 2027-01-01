@@ -20,9 +20,9 @@ class PlaybackState:
         if self.chains is None:self.chains={}
 
 class PerformancePlayer:
-    def __init__(self,character,events=(),cues=(),poses=None,secondary_bones=("torso","head"),chain_bindings=(),wind=(0.,0.),gravity=(0.,30.),leg_bindings=(),face_events=()):
+    def __init__(self,character,events=(),cues=(),poses=None,secondary_bones=("torso","head"),chain_bindings=(),wind=(0.,0.),gravity=(0.,30.),leg_bindings=(),face_events=(),phonemes=()):
         self.character=character
-        self.events=tuple(events);self.cues=tuple(cues);self.face_events=tuple(face_events)
+        self.events=tuple(events);self.cues=tuple(cues);self.face_events=tuple(face_events);self.phonemes=tuple(phonemes)
         self.controller=MotionController(character.rig,poses)
         self.secondary_bones=tuple(secondary_bones)
         self.secondary_rig=SecondaryRig(character.rig,chain_bindings)
@@ -66,7 +66,12 @@ class PerformancePlayer:
             parts = self.character._parts_for_expression(expression)
         else:
             parts = self.character.parts
-        return self.cache.scene(parts,self.advance(t),size,quality,safe)
+        pose = self.advance(t)
+        viseme = next((cue.get("shape") for cue in self.phonemes
+                       if cue.get("start", 0) <= t < cue.get("end", 0)), None)
+        if viseme is not None and hasattr(self.character, "_viseme_parts"):
+            return self.character.render(pose, size, quality, safe, expression, viseme)
+        return self.cache.scene(parts,pose,size,quality,safe)
     def frames(self,duration,fps,size,quality=2,safe=True):
         if not isfinite(duration) or duration<=0 or not 1<=fps<=240:raise ValueError("invalid playback settings")
         self.reset()
