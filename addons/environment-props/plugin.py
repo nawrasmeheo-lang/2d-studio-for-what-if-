@@ -2,36 +2,7 @@
 import json
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QThread, Signal
-from PySide6.QtWidgets import QFileDialog, QGroupBox, QLabel, QMessageBox, QInputDialog, QVBoxLayout
-
 from rig2d.addon_contributions import Contribution
-
-
-class PropsWorker(QObject):
-    finished = Signal(object)
-    failed = Signal(str)
-
-    def __init__(self, path, description, provider, mode, max_props, categories):
-        super().__init__()
-        self.path = path
-        self.description = description
-        self.provider = provider
-        self.mode = mode
-        self.max_props = max_props
-        self.categories = categories
-
-    def run(self):
-        try:
-            from rig2d.environment_props import generate_environment_props
-            result = generate_environment_props(
-                self.path, self.description, provider=self.provider, resume=True,
-                mode=self.mode, max_props=self.max_props, categories=self.categories,
-                include_blueprints=self.mode in {"building", "complete"},
-            )
-            self.finished.emit(result)
-        except Exception as exc:
-            self.failed.emit(str(exc))
 
 
 class EnvironmentPropsAddon:
@@ -55,6 +26,7 @@ class EnvironmentPropsAddon:
 
     @staticmethod
     def create_panel(parent):
+        from PySide6.QtWidgets import QGroupBox, QLabel, QVBoxLayout
         group = QGroupBox("ENVIRONMENT PROPS PRO — WORLD BUILDER")
         layout = QVBoxLayout(group)
         info = QLabel(
@@ -75,6 +47,34 @@ class EnvironmentPropsAddon:
         return group
 
     def generate(self, editor):
+        from PySide6.QtCore import QObject, QThread, Signal
+        from PySide6.QtWidgets import QFileDialog, QInputDialog, QMessageBox
+
+        class PropsWorker(QObject):
+            finished = Signal(object)
+            failed = Signal(str)
+
+            def __init__(self, path, description, provider, mode, max_props, categories):
+                super().__init__()
+                self.path = path
+                self.description = description
+                self.provider = provider
+                self.mode = mode
+                self.max_props = max_props
+                self.categories = categories
+
+            def run(self):
+                try:
+                    from rig2d.environment_props import generate_environment_props
+                    result = generate_environment_props(
+                        self.path, self.description, provider=self.provider, resume=True,
+                        mode=self.mode, max_props=self.max_props, categories=self.categories,
+                        include_blueprints=self.mode in {"building", "complete"},
+                    )
+                    self.finished.emit(result)
+                except Exception as exc:
+                    self.failed.emit(str(exc))
+
         path, _ = QFileDialog.getOpenFileName(
             editor, "Choose environment.json", "", "Environment manifest (environment.json)"
         )
@@ -141,6 +141,7 @@ class EnvironmentPropsAddon:
         thread.start()
 
     def construct(self, editor):
+        from PySide6.QtWidgets import QFileDialog, QInputDialog, QMessageBox
         environment_path, _ = QFileDialog.getOpenFileName(
             editor, "Choose environment.json", "", "Environment manifest (environment.json)"
         )
