@@ -2,10 +2,10 @@
 import sys, json, math, os, shutil, hashlib, io
 from pathlib import Path
 from PySide6.QtCore import Qt, QTimer, QPointF, QThread, Signal, QObject
-from PySide6.QtGui import QPainter, QPen, QColor, QPixmap, QImage
+from PySide6.QtGui import QPainter, QPen, QColor, QPixmap, QImage, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout,
     QHBoxLayout, QPushButton, QSlider, QLabel, QFileDialog, QComboBox,
-    QTextEdit, QLineEdit, QMessageBox, QGroupBox, QFormLayout, QSplitter, QScrollArea, QListWidget)
+    QTextEdit, QLineEdit, QMessageBox, QGroupBox, QFormLayout, QSplitter, QScrollArea, QListWidget, QInputDialog, QTabWidget)
 
 DEFAULT={"head":[0,-100,0],"torso":[0,-70,0],"left_arm":[-12,-65,-35],"right_arm":[12,-65,35],"left_leg":[-10,0,-15],"right_leg":[10,0,15]}
 LENGTH={"torso":70,"left_arm":65,"right_arm":65,"left_leg":85,"right_leg":85}
@@ -28,6 +28,7 @@ class TaskWorker(QObject):
 class Stage(QWidget):
     prop_selected = Signal(int)
     pose_changed = Signal()
+    scene_changed = Signal()
     def __init__(self):
         super().__init__()
         self.pose = {k: v[:] for k, v in DEFAULT.items()}
@@ -50,12 +51,14 @@ class Stage(QWidget):
 
     def add_image_prop(self, path):
         self.objects.append({'kind': 'image', 'path': path, 'x': self.width() / 2, 'y': self.height() / 2 + 90, 'scale': 1.0, 'rotation': 0})
+        self.scene_changed.emit()
         self.selected_prop = len(self.objects) - 1
         self.prop_selected.emit(self.selected_prop)
         self.update()
 
     def add_prop(self, kind):
         self.objects.append({'kind': kind, 'x': self.width() / 2, 'y': self.height() / 2 + 90, 'scale': 1.0, 'rotation': 0})
+        self.scene_changed.emit()
         self.selected_prop = len(self.objects) - 1
         self.prop_selected.emit(self.selected_prop)
         self.update()
@@ -170,6 +173,7 @@ class Stage(QWidget):
             pos = event.position() - self.drag_offset
             obj['x'], obj['y'] = pos.x(), pos.y()
             self.update()
+            self.scene_changed.emit()
         elif self.drag:
             delta = event.position() - self.origin(self.drag)
             self.pose[self.drag][2] = math.degrees(math.atan2(delta.x(), delta.y()))
@@ -183,6 +187,11 @@ class Stage(QWidget):
 class Editor(QMainWindow):
     def __init__(self):
         super().__init__()
+        self.project_path = ""
+        self.is_dirty = False
+        self._loading_project = False
+        from rig2d.studio_workspace import SceneCatalog
+        self.scene_catalog = SceneCatalog()
         self.setWindowTitle("What If Studio — 2D Animation")
         self.resize(1440, 940)
         self.keys = {}
@@ -270,30 +279,62 @@ class Editor(QMainWindow):
             toolbar.addWidget(button)
         toolbar.addStretch(1)
         self.scene_select = QComboBox()
-        self.scene_select.addItems(["Scene 01 — The hidden doorway", "Scene 02 — A light in the woods", "Scene 03 — The discovery"])
+        self.scene_select.addItems(list(self.scene_catalog.names))
         self.scene_select.currentIndexChanged.connect(self.change_scene)
         toolbar.addWidget(QLabel("SCENE"))
         toolbar.addWidget(self.scene_select)
+        for label, action in (("＋ New", self.add_scene), ("Duplicate", self.duplicate_scene), ("Rename", self.rename_scene), ("Delete", self.delete_scene)):
+            scene_button = QPushButton(label)
+            scene_button.clicked.connect(action)
+            toolbar.addWidget(scene_button)
+        self._install_shortcuts()
+        self._update_window_title()
         layout.addLayout(toolbar)
 
         workspace = QSplitter(Qt.Orientation.Horizontal)
         workspace.setChildrenCollapsible(False)
         self.stage = Stage()
-        self.stage.pose_changed.connect(self.sync_rig_controls)
+        self.stage.pose_changed.connect(self._on_pose_changed)
+        self.stage.scene_changed.connect(self._mark_dirty)
         self.stage.setMinimumSize(500, 360)
         workspace.addWidget(self.stage)
+        inspector_tabs = QTabWidget()
+        inspector_tabs.setMinimumWidth(330)
+        inspector_tabs.setMaximumWidth(470)
+
+        scene_scroll = QScrollArea()
+        scene_scroll.setWidgetResizable(True)
+        scene_panel = QWidget()
+        scene_layout = QVBoxLayout(scene_panel)
+        scene_layout.setContentsMargins(6, 6, 6, 6)
+        self.build_prop_panel(scene_layout)
+        scene_scroll.setWidget(scene_panel)
+        inspector_tabs.addTab(scene_scroll, "Scene & Rig")
+
         ai_scroll = QScrollArea()
         ai_scroll.setWidgetResizable(True)
-        ai_scroll.setMinimumWidth(330)
-        ai_scroll.setMaximumWidth(440)
         ai_panel = QWidget()
         ai_layout = QVBoxLayout(ai_panel)
-        ai_layout.setContentsMargins(4, 4, 4, 4)
-        self.build_prop_panel(ai_layout)
+        ai_layout.setContentsMargins(6, 6, 6, 6)
         self.build_ai_panel(ai_layout)
-        self.mount_addon_contributions(ai_layout)
         ai_scroll.setWidget(ai_panel)
-        workspace.addWidget(ai_scroll)
+        inspector_tabs.addTab(ai_scroll, "AI & Export")
+
+        addon_scroll = QScrollArea()
+        addon_scroll.setWidgetResizable(True)
+        addon_panel = QWidget()
+        addon_layout = QVBoxLayout(addon_panel)
+        addon_layout.setContentsMargins(6, 6, 6, 6)
+        self.mount_addon_contributions(addon_layout)
+        if addon_layout.count() == 0:
+            empty_addons = QLabel("No addon panels or tools are currently registered.")
+            empty_addons.setWordWrap(True)
+            addon_layout.addWidget(empty_addons)
+        addon_layout.addStretch(1)
+        addon_scroll.setWidget(addon_panel)
+        inspector_tabs.addTab(addon_scroll, "Add-ons")
+
+        workspace.addWidget(inspector_tabs)
         workspace.setStretchFactor(0, 1)
         workspace.setStretchFactor(1, 0)
         workspace.setSizes([1000, 390])
@@ -340,6 +381,177 @@ class Editor(QMainWindow):
         layout.addWidget(timeline)
         self.statusBar().showMessage("Ready — select a scene or start animating")
     
+
+    def _scene_state_maps(self):
+        return {
+            "keys": self.scene_keys,
+            "poses": self.scene_poses,
+            "objects": self.scene_objects,
+            "backgrounds": self.scene_backgrounds,
+            "background_images": self.scene_background_images,
+            "actor_poses": self.scene_actor_poses,
+        }
+
+    def _store_active_scene(self):
+        scene_id = str(self.active_scene)
+        self.scene_keys[scene_id] = self.keys
+        self.scene_poses[scene_id] = {k: list(v) for k, v in self.stage.pose.items()}
+        self.scene_objects[scene_id] = [dict(obj) for obj in self.stage.objects]
+        self.scene_backgrounds[scene_id] = self.stage.background
+        self.scene_background_images[scene_id] = self.stage.background_image
+        if self.stage.actor is not None:
+            self.scene_actor_poses.setdefault(scene_id, {})[self.slider.value()] = {
+                k: list(v) for k, v in self.stage.actor_pose.items()
+            }
+
+    def _load_scene_state(self, index):
+        self.active_scene = index
+        scene_id = str(index)
+        self.keys = self.scene_keys.get(scene_id, {})
+        self.stage.pose = {k: list(v) for k, v in self.scene_poses.get(scene_id, DEFAULT).items()}
+        self.stage.objects = [dict(obj) for obj in self.scene_objects.get(scene_id, [])]
+        self.stage.background = self.scene_backgrounds.get(scene_id, "#263448")
+        self.stage.background_image = self.scene_background_images.get(scene_id, "")
+        actor_keys = self.scene_actor_poses.get(scene_id, {})
+        self.stage.actor_pose = {k: list(v) for k, v in actor_keys.get(0, {}).items()} if actor_keys else {}
+        self.stage.selected_prop = -1
+        self.sync_prop_controls(-1)
+        if hasattr(self, "background_choice"):
+            bg_index = self.background_choice.findData(self.stage.background)
+            self.background_choice.blockSignals(True)
+            self.background_choice.setCurrentIndex(max(0, bg_index))
+            self.background_choice.blockSignals(False)
+        self.stage.update()
+        self.slider.setValue(0)
+        self.seek(0)
+        self._refresh_timeline_tracks()
+
+    def _rebuild_scene_selector(self, active_index):
+        self.scene_select.blockSignals(True)
+        self.scene_select.clear()
+        self.scene_select.addItems(list(self.scene_catalog.names))
+        self.scene_select.setCurrentIndex(active_index)
+        self.scene_select.blockSignals(False)
+
+    def add_scene(self):
+        self._store_active_scene()
+        index = self.scene_catalog.add()
+        self._rebuild_scene_selector(index)
+        self._load_scene_state(index)
+        self._mark_dirty()
+        self.statusBar().showMessage("New scene added", 2500)
+
+    def duplicate_scene(self):
+        self._store_active_scene()
+        index = self.scene_catalog.duplicate(self.active_scene, self._scene_state_maps())
+        self._rebuild_scene_selector(index)
+        self._load_scene_state(index)
+        self._mark_dirty()
+        self.statusBar().showMessage("Scene duplicated with its animation and props", 3000)
+
+    def rename_scene(self):
+        index = self.active_scene
+        name, accepted = QInputDialog.getText(self, "Rename scene", "Scene name:", text=self.scene_catalog.names[index])
+        if not accepted:
+            return
+        try:
+            clean_name = self.scene_catalog.rename(index, name)
+        except (TypeError, ValueError, IndexError) as exc:
+            QMessageBox.warning(self, "Invalid scene name", str(exc))
+            return
+        self._rebuild_scene_selector(index)
+        self._mark_dirty()
+        self.statusBar().showMessage("Scene renamed to " + clean_name, 2500)
+
+    def delete_scene(self):
+        if len(self.scene_catalog.names) == 1:
+            QMessageBox.warning(self, "Cannot delete scene", "A project must contain at least one scene.")
+            return
+        answer = QMessageBox.question(
+            self, "Delete scene",
+            "Delete '" + self.scene_catalog.names[self.active_scene] + "' and its contents?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self._store_active_scene()
+        self.scene_catalog.remove(self.active_scene, self._scene_state_maps())
+        target = min(self.active_scene, len(self.scene_catalog.names) - 1)
+        self._rebuild_scene_selector(target)
+        self._load_scene_state(target)
+        self._mark_dirty()
+        self.statusBar().showMessage("Scene deleted", 2500)
+
+    def _mark_dirty(self, *_):
+        if self._loading_project:
+            return
+        self.is_dirty = True
+        self._update_window_title()
+
+    def _update_window_title(self):
+        project_name = Path(self.project_path).name if self.project_path else "Untitled"
+        marker = " •" if self.is_dirty else ""
+        self.setWindowTitle(f"What If Studio — {project_name}{marker}")
+        if hasattr(self, "save_state"):
+            state = "UNSAVED CHANGES" if self.is_dirty else ("PROJECT SAVED" if self.project_path else "WORKSPACE READY")
+            self.save_state.setText("●  " + state)
+
+    def _on_pose_changed(self):
+        self.sync_rig_controls()
+        self._mark_dirty()
+
+    def _install_shortcuts(self):
+        shortcuts = (
+            ("Ctrl+S", self.save),
+            ("Ctrl+Shift+S", lambda: self.save(save_as=True)),
+            ("Ctrl+O", self.load),
+            ("K", self._shortcut_keyframe),
+            ("Space", self._shortcut_play),
+            ("Delete", self._shortcut_delete),
+        )
+        self._shortcuts = []
+        for sequence, callback in shortcuts:
+            shortcut = QShortcut(QKeySequence(sequence), self)
+            shortcut.activated.connect(callback)
+            self._shortcuts.append(shortcut)
+
+    def _shortcut_is_editing_text(self):
+        from PySide6.QtWidgets import QApplication, QComboBox
+        focus = QApplication.focusWidget()
+        return isinstance(focus, (QLineEdit, QTextEdit, QComboBox))
+
+    def _shortcut_keyframe(self):
+        if not self._shortcut_is_editing_text():
+            self.key()
+
+    def _shortcut_play(self):
+        if not self._shortcut_is_editing_text():
+            self.play()
+
+    def _shortcut_delete(self):
+        if not self._shortcut_is_editing_text():
+            self.delete_selected_prop()
+
+    def _confirm_discard_changes(self):
+        if not self.is_dirty:
+            return True
+        answer = QMessageBox.question(
+            self, "Unsaved changes",
+            "Save changes to the current project before continuing?",
+            QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Save,
+        )
+        if answer == QMessageBox.StandardButton.Save:
+            return bool(self.save())
+        return answer == QMessageBox.StandardButton.Discard
+
+    def closeEvent(self, event):
+        if self._confirm_discard_changes():
+            event.accept()
+        else:
+            event.ignore()
+
     def set_stage_tool(self, tool):
         self.stage.tool = tool
         self.statusBar().showMessage('Tool: ' + tool.title(), 2500)
@@ -352,27 +564,26 @@ class Editor(QMainWindow):
             "Canvas: 1920 × 1080\\nFrame rate: 24 FPS\\nAI providers: OpenAI / Gemini\\nAPI keys are read from environment variables.")
 
     def change_scene(self, index):
-        self.scene_keys[str(self.active_scene)] = self.keys
-        self.scene_poses[str(self.active_scene)] = {k: list(v) for k, v in self.stage.pose.items()}
-        self.scene_objects[str(self.active_scene)] = [dict(obj) for obj in self.stage.objects]
-        self.scene_backgrounds[str(self.active_scene)] = self.stage.background
-        self.scene_background_images[str(self.active_scene)] = self.stage.background_image
-        if self.stage.actor is not None:
-            self.scene_actor_poses.setdefault(str(self.active_scene), {})[self.slider.value()] = {k: list(v) for k, v in self.stage.actor_pose.items()}
-        self.active_scene = index
-        self.keys = self.scene_keys.get(str(index), {})
-        self.stage.pose = {k: list(v) for k, v in self.scene_poses.get(str(index), DEFAULT).items()}
-        self.stage.objects = [dict(obj) for obj in self.scene_objects.get(str(index), [])]
-        self.stage.background = self.scene_backgrounds.get(str(index), '#263448')
-        self.stage.background_image = self.scene_background_images.get(str(index), '')
-        target_actor_keys = self.scene_actor_poses.get(str(index), {})
-        self.stage.actor_pose = {k: list(v) for k, v in target_actor_keys.get(0, {}).items()} if target_actor_keys else {}
-        self.stage.selected_prop = -1
-        self.sync_prop_controls(-1) if hasattr(self, 'prop_list') else None
-        self.stage.update()
-        self.slider.setValue(0)
-        self.seek(0)
+        if not 0 <= index < len(self.scene_catalog.names):
+            return
+        self._store_active_scene()
+        self._load_scene_state(index)
         self.statusBar().showMessage(f"Scene {index + 1} selected", 2500)
+
+
+    def _refresh_actor_timeline_tracks(self):
+        names = list(self.stage.actor.rig.order) if self.stage.actor is not None else list(DEFAULT.keys())
+        self.visible_tracks = names
+        if hasattr(self, "track_choice"):
+            current = self.track_choice.currentText()
+            self.track_choice.blockSignals(True)
+            self.track_choice.clear()
+            self.track_choice.addItems(names)
+            if current in names:
+                self.track_choice.setCurrentText(current)
+            self.track_choice.blockSignals(False)
+        if hasattr(self, "track_list"):
+            self._refresh_timeline_tracks()
 
     def add_timeline_track(self):
         joint = self.track_choice.currentText()
@@ -395,7 +606,10 @@ class Editor(QMainWindow):
             label.setMinimumWidth(125)
             label.setStyleSheet("color:" + colors[index % len(colors)] + ";")
             row.addWidget(label)
-            frames = sorted(frame for frame, pose in self.keys.items() if joint in pose)
+            frames = {frame for frame, pose in self.keys.items() if joint in pose}
+            actor_keys = self.scene_actor_poses.get(str(self.active_scene), {})
+            frames.update(frame for frame, pose in actor_keys.items() if joint in pose)
+            frames = sorted(frames)
             if frames:
                 for frame in frames:
                     marker = QPushButton("◆ " + str(frame))
@@ -420,6 +634,7 @@ class Editor(QMainWindow):
         self.scene_keys[str(self.active_scene)] = self.keys
         self._refresh_timeline_tracks()
         self.seek(frame)
+        self._mark_dirty()
         self.statusBar().showMessage(f"Keyframe deleted at frame {frame}", 2500)
 
     def build_prop_panel(self, parent):
@@ -534,6 +749,7 @@ class Editor(QMainWindow):
         elif joint in self.stage.pose:
             self.stage.pose[joint][axis] = value
         self.stage.update()
+        self._mark_dirty()
 
     def load_rigged_character(self):
         path, _ = QFileDialog.getOpenFileName(self, 'Load layered Rig2D character', '', 'Character JSON (*.json)')
@@ -554,8 +770,10 @@ class Editor(QMainWindow):
             self.rig_joint.setCurrentText('head' if 'head' in actor.rig.bones else actor.rig.order[0])
             self.rig_joint.blockSignals(False)
             self.rig_note.setText('شخصية محمّلة: ' + str(len(actor.parts)) + ' طبقة / ' + str(len(actor.rig.bones)) + ' عظمة. أضف Keyframe لحفظ الحركة.')
+            self._refresh_actor_timeline_tracks()
             self.sync_rig_controls()
             self.stage.update()
+            self._mark_dirty()
             self.statusBar().showMessage('Layered character loaded', 3500)
         except Exception as exc:
             QMessageBox.critical(self, 'Character load failed', str(exc))
@@ -569,6 +787,7 @@ class Editor(QMainWindow):
         if path:
             self.stage.background_image = path
             self.stage.update()
+            self._mark_dirty()
 
     def refresh_prop_list(self):
         if not hasattr(self, 'prop_list'): return
@@ -600,6 +819,7 @@ class Editor(QMainWindow):
         if 0 <= index < len(self.stage.objects) and self.stage.objects[index].get('kind') == 'text':
             self.stage.objects[index]['text'] = self.object_text.text()
             self.stage.update()
+            self._mark_dirty()
             self.refresh_prop_list()
 
     def update_selected_prop_scale(self, value):
@@ -607,12 +827,14 @@ class Editor(QMainWindow):
         if 0 <= index < len(self.stage.objects):
             self.stage.objects[index]['scale'] = value / 100
             self.stage.update()
+            self._mark_dirty()
 
     def update_selected_prop_rotation(self, value):
         index = self.stage.selected_prop
         if 0 <= index < len(self.stage.objects):
             self.stage.objects[index]['rotation'] = value
             self.stage.update()
+            self._mark_dirty()
 
     def reorder_selected_prop(self, step):
         index = self.stage.selected_prop
@@ -621,6 +843,7 @@ class Editor(QMainWindow):
             self.stage.objects[index], self.stage.objects[target] = self.stage.objects[target], self.stage.objects[index]
             self.stage.selected_prop = target
             self.refresh_prop_list(); self.stage.update()
+            self._mark_dirty()
 
     def duplicate_selected_prop(self):
         index = self.stage.selected_prop
@@ -632,6 +855,7 @@ class Editor(QMainWindow):
             self.stage.selected_prop = index + 1
             self.sync_prop_controls(self.stage.selected_prop)
             self.stage.update()
+            self._mark_dirty()
 
     def delete_selected_prop(self):
         index = self.stage.selected_prop
@@ -640,10 +864,12 @@ class Editor(QMainWindow):
             self.stage.selected_prop = min(index, len(self.stage.objects) - 1)
             self.sync_prop_controls(self.stage.selected_prop)
             self.stage.update()
+            self._mark_dirty()
 
     def change_background(self, index):
         self.stage.background = self.background_choice.itemData(index)
         self.stage.update()
+        self._mark_dirty()
 
     def build_ai_panel(self, parent):
         render_group = QGroupBox("Pro Render — Direct2D / Direct3D 11 · MAX QUALITY")
@@ -1008,6 +1234,7 @@ class Editor(QMainWindow):
         self.status.setText(f"Frame {frame} / {self.frame_count}  ·  {len(self.keys)} keyframes")
         self.statusBar().showMessage(f"Keyframe added at frame {frame}", 2500)
         self._refresh_timeline_tracks()
+        self._mark_dirty()
     def seek(self, f):
         frames = sorted(self.keys)
         if frames:
@@ -1045,18 +1272,16 @@ class Editor(QMainWindow):
             self.timer.start(max(1, round(1000 / self.fps)))
     def tick(self):
         self.slider.setValue((self.slider.value() + 1) % (self.frame_count + 1))
-    def save(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Save project", "", "What If Project (*.whatif)")
+    def save(self, save_as=False):
+        path = self.project_path if self.project_path and not save_as else ""
         if not path:
-            return
+            path, _ = QFileDialog.getSaveFileName(self, "Save project", self.project_path or "", "What If Project (*.whatif)")
+        if not path:
+            return False
         project_path = Path(path).expanduser().resolve()
         if project_path.suffix.lower() != ".whatif":
             project_path = project_path.with_suffix(".whatif")
-        self.scene_keys[str(self.active_scene)] = self.keys
-        self.scene_poses[str(self.active_scene)] = {k: list(v) for k, v in self.stage.pose.items()}
-        self.scene_objects[str(self.active_scene)] = [dict(obj) for obj in self.stage.objects]
-        self.scene_backgrounds[str(self.active_scene)] = self.stage.background
-        self.scene_background_images[str(self.active_scene)] = self.stage.background_image
+        self._store_active_scene()
         asset_dir = project_path.parent / (project_path.stem + "_assets")
 
         def package_asset(source):
@@ -1075,7 +1300,9 @@ class Editor(QMainWindow):
             return (Path(asset_dir.name) / filename).as_posix()
 
         try:
-            scene_ids = set(self.scene_keys) | set(self.scene_poses) | set(self.scene_objects) | set(self.scene_backgrounds) | set(self.scene_background_images)
+            scene_ids = (set(self.scene_keys) | set(self.scene_poses) | set(self.scene_objects) |
+                         set(self.scene_backgrounds) | set(self.scene_background_images) |
+                         set(self.scene_actor_poses))
             packed_scenes = {}
             for scene_id in sorted(scene_ids, key=lambda value: int(value)):
                 objects = [dict(obj) for obj in self.scene_objects.get(scene_id, [])]
@@ -1103,19 +1330,27 @@ class Editor(QMainWindow):
                     shutil.copytree(texture_source, character_dir / "textures", dirs_exist_ok=True)
                 character_asset = (Path(asset_dir.name) / "character" / source_character.name).as_posix()
             data = {
-                "format": "what-if-studio", "version": 4, "character_asset": character_asset, "fps": self.fps,
+                "format": "what-if-studio", "version": 4, "character_asset": character_asset,
+                "scene_names": list(self.scene_catalog.names), "fps": self.fps,
                 "frame_count": self.frame_count, "active_scene": self.active_scene,
                 "pose": self.stage.pose, "scenes": packed_scenes,
             }
             project_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-            self.save_state.setText("●  PROJECT SAVED")
+            self.project_path = str(project_path)
+            self.is_dirty = False
+            self._update_window_title()
             self.statusBar().showMessage("Project and imported images saved together", 4000)
+            return True
         except (OSError, TypeError, ValueError) as exc:
             QMessageBox.critical(self, "Save failed", str(exc))
+            return False
 
     def load(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Open project", "", "What If Project (*.whatif)")
-        if not path: return
+        path, _ = QFileDialog.getOpenFileName(self, "Open project", self.project_path or "", "What If Project (*.whatif)")
+        if not path:
+            return
+        if not self._confirm_discard_changes():
+            return
         try:
             data = json.loads(Path(path).read_text(encoding="utf-8"))
             if not isinstance(data, dict): raise ValueError("Invalid project format")
@@ -1126,6 +1361,15 @@ class Editor(QMainWindow):
             scenes = {}
             raw_scenes = data.get("scenes", {})
             if not isinstance(raw_scenes, dict): raise ValueError("Invalid scene data")
+            saved_names = data.get("scene_names")
+            named_count = len(saved_names) if isinstance(saved_names, list) else 3
+            scene_count = max([int(key) + 1 for key in raw_scenes] + [named_count, 3])
+            if not isinstance(saved_names, list) or len(saved_names) != scene_count:
+                saved_names = [f"Scene {index + 1:02d}" for index in range(scene_count)]
+            from rig2d.studio_workspace import SceneCatalog
+            self.scene_catalog = SceneCatalog(saved_names)
+            selected_scene = max(0, min(int(data.get("active_scene", 0)), scene_count - 1))
+            self._rebuild_scene_selector(selected_scene)
             for scene, payload in raw_scenes.items():
                 raw_keys = payload.get("keys", {}) if isinstance(payload, dict) else {}
                 if not isinstance(raw_keys, dict): raise ValueError("Invalid keyframes")
@@ -1162,11 +1406,13 @@ class Editor(QMainWindow):
                 self.rig_joint.addItems(list(self.stage.actor.rig.order))
                 self.rig_joint.blockSignals(False)
                 self.rig_note.setText('شخصية محمّلة: ' + str(len(self.stage.actor.parts)) + ' طبقة / ' + str(len(self.stage.actor.rig.bones)) + ' عظمة.')
+                self._refresh_actor_timeline_tracks()
             else:
                 self.rig_joint.blockSignals(True)
                 self.rig_joint.clear()
                 self.rig_joint.addItems(list(DEFAULT.keys()))
                 self.rig_joint.blockSignals(False)
+                self._refresh_actor_timeline_tracks()
             self.scene_poses = {str(scene): payload.get("pose", DEFAULT) for scene, payload in raw_scenes.items() if isinstance(payload, dict)}
             allowed_props = {"sofa", "chair", "table", "bed", "lamp", "plant", "tree", "door", "window", "rectangle", "ellipse", "text"}
             self.scene_objects = {}
@@ -1201,6 +1447,9 @@ class Editor(QMainWindow):
             self.stage.update()
             self.slider.setValue(0)
             self.seek(0)
+            self.project_path = str(Path(path).resolve())
+            self.is_dirty = False
+            self._update_window_title()
             self.save_state.setText("●  PROJECT LOADED")
         except (OSError, json.JSONDecodeError, TypeError, ValueError, KeyError) as exc:
             QMessageBox.critical(self, "Open failed", str(exc))
