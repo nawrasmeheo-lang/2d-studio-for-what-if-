@@ -1346,10 +1346,11 @@ class Editor(QMainWindow):
             return False
 
     def load(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Open project", self.project_path or "", "What If Project (*.whatif)")
+        if not path:
+            return
         if not self._confirm_discard_changes():
             return
-        path, _ = QFileDialog.getOpenFileName(self, "Open project", self.project_path or "", "What If Project (*.whatif)")
-        if not path: return
         try:
             data = json.loads(Path(path).read_text(encoding="utf-8"))
             if not isinstance(data, dict): raise ValueError("Invalid project format")
