@@ -119,3 +119,21 @@ The CLI also supports:
 - --prop-mode scene, building or complete to select scene dressing or construction-kit generation.
 
 Scene-mode generation is the default: it adds useful props and creates a blueprint only when the planner judges one relevant. Building mode explicitly requires a validated modular blueprint; complete mode asks for both scene dressing and a building plan.
+
+## Applying a building blueprint in Studio
+
+The addon also contributes **Build house from blueprint**. Select the environment.json, the generated blueprints.json catalog and an inventory.json file, then choose a blueprint. The builder checks the material inventory, places parts in dependency order, snaps them to the blueprint grid, and adds each constructed part as a separate environment prop. Material counts are updated only when the complete manifest/inventory update succeeds.
+
+Inventory file format:
+
+```json
+{
+  "items": {
+    "wood": 80,
+    "stone": 40,
+    "iron": 12
+  }
+}
+```
+
+The blueprint part references an existing generated prop asset (for example a wall panel or roof segment); construction creates a separately identified placed instance at the snapped position. Insufficient materials or invalid dependencies leave both files unchanged.
