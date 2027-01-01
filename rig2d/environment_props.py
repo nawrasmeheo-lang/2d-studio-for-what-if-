@@ -49,6 +49,9 @@ def _save_cropped_sprite(source: Path, target: Path) -> None:
         if bounds is None:
             raise ValueError("Generated prop image is fully transparent")
         sprite = sprite.crop(bounds)
+        padded = Image.new("RGBA", (sprite.width + 8, sprite.height + 8), (0, 0, 0, 0))
+        padded.alpha_composite(sprite, (4, 4))
+        sprite = padded
         temporary = target.with_suffix(".partial.png")
         sprite.save(temporary, format="PNG")
         temporary.replace(target)
