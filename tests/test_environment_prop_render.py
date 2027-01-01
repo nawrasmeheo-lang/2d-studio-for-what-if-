@@ -58,6 +58,17 @@ class EnvironmentPropRenderTests(unittest.TestCase):
             self.assertEqual(image.getpixel((0, 50)), (255, 0, 0, 255))
             self.assertEqual(image.getpixel((30, 50)), (20, 30, 40, 255))
 
+    def test_prop_depth_is_interleaved_with_environment_layers(self):
+        with tempfile.TemporaryDirectory() as folder:
+            renderer, env = self._setup(folder)
+            Image.new("RGBA", (100, 100), (0, 255, 0, 255)).save(Path(folder) / "foreground.png")
+            layered = Environment(
+                (100, 100), (Layer("bg.png", 0.5), Layer("foreground.png", 2.0)),
+                {}, env.props,
+            )
+            image = render_camera(renderer, layered, CameraState((50, 50), 1.0), (100, 100))
+            self.assertEqual(image.getpixel((50, 50)), (0, 255, 0, 255))
+
 
 if __name__ == "__main__":
     unittest.main()
