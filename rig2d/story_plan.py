@@ -22,7 +22,7 @@ PLAN_VERSION = 1
 
 
 def _shot_count(story: str) -> int:
-    parts = [part for part in re.split(r"[.!؟?\\n]+", story) if part.strip()]
+    parts = [part for part in re.split(r"[.!؟?\n]+", story) if part.strip()]
     return max(1, len(parts))
 
 
@@ -133,7 +133,7 @@ def save_story_plan(plan: dict, output_path: str | Path) -> Path:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             json.dump(validated, handle, ensure_ascii=False, indent=2)
-            handle.write("\\n")
+            handle.write("\n")
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(temporary, target)
