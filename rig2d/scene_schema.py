@@ -59,3 +59,8 @@ class Scene:
         if not all(isinstance(k,CameraKey) for k in self.camera): raise TypeError("invalid camera key")
         if any(a.time>=b.time for a,b in zip(self.camera,self.camera[1:])): raise ValueError("camera keys must be ordered")
         if any(k.time>self.duration for k in self.camera): raise ValueError("camera key outside scene")
+        for actor in self.actors:
+            if any(event.end > self.duration for event in actor.motion):
+                raise ValueError("actor motion event outside scene duration")
+            if any(event.end > self.duration for event in actor.face_events):
+                raise ValueError("actor face event outside scene duration")
