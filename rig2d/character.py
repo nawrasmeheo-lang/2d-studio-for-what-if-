@@ -1,16 +1,45 @@
 """Engine-native textured character assembly without external animation software."""
 import json
 from pathlib import Path
-from PIL import Image
+from PIL import Image, ImageDraw
 from .core import Bone, Rig, Transform, Vertex
 from .auto_mesh import grid_skin
 from .raster import Part, render_scene
 
 
 class Character:
-    def __init__(self, rig, parts):
+    def __init__(self, rig, parts, landmarks=None):
         self.rig = rig
         self.parts = tuple(parts)
+        self.landmarks = dict(landmarks or {})
+        self._viseme_parts = {}
+        if self.landmarks:
+            self._build_viseme_parts()
+
+    def _build_viseme_parts(self):
+        from .viseme_alignment import VISEME_SHAPES
+        from .core import Vertex
+        from .auto_mesh import grid_skin
+        width, height = self.parts[0].texture.size
+        head = self.landmarks.get("head_center", (width / 2, height * .14))
+        cx, cy = float(head[0]), float(head[1]) + height * .085
+        for shape, profile in VISEME_SHAPES.items():
+            opening, mouth_width, roundness, teeth, tongue = profile
+            image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+            draw = ImageDraw.Draw(image)
+            mw = max(5, width * .052 * mouth_width)
+            mh = max(2, height * (.006 + .030 * opening))
+            if shape != "SIL" and opening > .025:
+                draw.ellipse((cx-mw/2, cy-mh/2, cx+mw/2, cy+mh/2), fill=(35,12,20,255))
+                if teeth > .12:
+                    th = max(1, mh * min(.45, teeth * .45))
+                    draw.rounded_rectangle((cx-mw*.38,cy-mh*.34,cx+mw*.38,cy-mh*.34+th), radius=max(1,th*.3), fill=(245,239,224,255))
+                if tongue > .08:
+                    tw, th = mw*.34, max(1,mh*.24)
+                    draw.ellipse((cx-tw/2,cy+mh*.12,cx+tw/2,cy+mh*.12+th), fill=(185,72,91,255))
+            skin = grid_skin(image, self.rig, step=8, threshold=0, max_weights=1)
+            skin.vertices = [Vertex(v.point, (("head", 1.0),)) for v in skin.vertices]
+            self._viseme_parts[shape] = Part(image,skin,self.rig,max((part.z for part in self.parts),default=0)+1,True,1.0,"procedural_viseme_"+shape,None,"mouth")
 
     def _parts_for_expression(self, expression):
         from .character_generation import EXPRESSIONS
@@ -26,8 +55,12 @@ class Character:
             or (part.expression is None and part.face_feature not in variant_features)
         )
 
-    def render(self, pose, size, quality=2, safe=False, expression="neutral"):
-        return render_scene(self._parts_for_expression(expression), pose, size, quality, safe)
+    def render(self, pose, size, quality=2, safe=False, expression="neutral", viseme=None):
+        parts = list(self._parts_for_expression(expression))
+        if viseme is not None and viseme in self._viseme_parts:
+            parts = [part for part in parts if part.face_feature != "mouth"]
+            parts.append(self._viseme_parts[viseme])
+        return render_scene(parts, pose, size, quality, safe)
 
     def render_motion(self, t, size, events=(), cues=(), poses=None, quality=2,
                       safe=True, expression="neutral", face_events=()):
@@ -96,4 +129,4 @@ def load_character(path):
                 raise ValueError("invalid face expression layer metadata")
         parts.append(Part(image, skin, rig, z, p.get("visible", True), opacity,
                           name, expression, face_feature))
-    return Character(rig, sorted(parts, key=lambda part: part.z))
+    return Character(rig, sorted(parts, key=lambda part: part.z), data.get('landmarks'))
