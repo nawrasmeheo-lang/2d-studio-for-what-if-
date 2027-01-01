@@ -349,3 +349,8 @@ When a shot is stretched to fit a long-form target runtime, dialogue cue start/e
 
 
 Dialogue audio resume: each synthesized line is cached with a SHA-256 signature over its text, provider, voice and delivery instructions. On restart, a valid normalized WAV is reused only when the signature matches and the WAV can be read; otherwise that line is regenerated. This avoids repeating paid TTS requests for unchanged dialogue while allowing changed text or voice settings to invalidate the cache.
+
+
+## Extending the Studio with addons
+
+What If Studio supports trusted local Python addons that can contribute editor panels, commands, tools, and selectable render engines. See [Addon Development](docs/ADDON_DEVELOPMENT.md) for the manifest, API contract, lifecycle, and sample addons. Addons are in-process trusted code, not sandboxed; install only code you trust.
