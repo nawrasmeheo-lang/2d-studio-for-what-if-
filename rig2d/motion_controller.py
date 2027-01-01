@@ -156,7 +156,11 @@ class MotionController:
             channels[event.name] = max(channels.get(event.name, 0.), event.weight(t))
 
         walk, run, jump = (channels.get(n, 0.) for n in ("walk", "run", "jump"))
-        phase = 2*pi*t*(1.5+1.2*run)
+        active_locomotion_starts = [event.start for event in events
+                                    if event.name in ("walk", "run")
+                                    and event.weight(t) > 0.]
+        locomotion_origin = max(active_locomotion_starts, default=0.)
+        phase = 2*pi*(t-locomotion_origin)*(1.5+1.2*run)
         speed = walk + 2*run
 
         def rotate(name, delta):
@@ -244,8 +248,11 @@ class MotionController:
                  - get_up*14 - land*7,
               rotation=fall*1.05 + dodge*.12 - hurt*.16,
               sy=1. - land*.12 - jump*.035 + get_up*.025)
-        shift("torso", dx=attack*5 - hurt*4, dy=attack*-2 + hurt*5,
-              rotation=attack*.24 + hurt*-.32 + block*.1)
+        # Pelvis/torso counterbalance shifts weight over the supporting leg.
+        # The lateral sway is deliberately small to preserve a clean silhouette.
+        shift("torso", dx=sin(phase)*speed*1.5 + attack*5 - hurt*4,
+              dy=attack*-2 + hurt*5,
+              rotation=cos(phase)*speed*.035 + attack*.24 + hurt*-.32 + block*.1)
         shift("head", dy=talk*(1.2*sin(t*13)) + cry*2)
 
         pose = breathing(pose, t, amplitude=.015*(1-max(walk, run, jump, fall, attack)))
