@@ -84,6 +84,24 @@ class PropPose:
     state: str | None
     attachment: str | None = None
 
+    def __post_init__(self):
+        if not isinstance(self.prop_id, str) or not self.prop_id or not isinstance(self.asset, str) or not self.asset:
+            raise ValueError("prop pose identity and asset are required")
+        if not isinstance(self.position, (tuple, list)) or len(self.position) != 2:
+            raise ValueError("invalid prop pose position")
+        object.__setattr__(self, "position", tuple(_number(v, "prop pose position") for v in self.position))
+        _number(self.rotation, "prop pose rotation")
+        _number(self.scale, "prop pose scale", positive=True)
+        opacity = _number(self.opacity, "prop pose opacity")
+        if not 0 <= opacity <= 1:
+            raise ValueError("invalid prop pose opacity")
+        if type(self.visible) is not bool:
+            raise ValueError("prop pose visibility must be boolean")
+        if self.state is not None and not isinstance(self.state, str):
+            raise ValueError("invalid prop pose state")
+        if self.attachment is not None and not isinstance(self.attachment, str):
+            raise ValueError("invalid prop pose attachment")
+
 
 def _lerp(start, end, amount):
     return tuple(a + (b - a) * amount for a, b in zip(start, end))
@@ -132,6 +150,13 @@ def sample_prop_poses(props, events, time):
         own = [(index, event) for index, event in enumerate(events)
                if event.prop_id == prop.id]
         own_events = [event for _, event in own]
+        for event in own_events:
+            requested_state = event.state if event.action == "set_state" else {
+                "open": "open", "close": "closed", "activate": "active",
+                "deactivate": "inactive", "break": "broken", "repair": "default",
+            }.get(event.action)
+            if requested_state is not None and prop.states and requested_state not in prop.states:
+                raise ValueError("prop " + prop.id + " has no visual state: " + requested_state)
         position_events = [event for event in own_events if event.action in ("move", "drop")]
         rotation_events = [event for event in own_events if event.action == "rotate"]
         scale_events = [event for event in own_events if event.action == "scale"]
