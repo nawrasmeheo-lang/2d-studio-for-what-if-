@@ -49,7 +49,7 @@ class SceneCatalogTests(unittest.TestCase):
             "backgrounds": {"2": "#abcdef"},
         }
         catalog.remove(1, maps)
-        self.assertEqual(catalog.names, ["Intro", "Final"])
+        self.assertEqual(list(catalog.names), ["Intro", "Final"])
         self.assertEqual(maps["keys"], {"0": {"a": 1}, "1": {"c": 3}})
         self.assertEqual(maps["poses"], {"0": [0], "1": [2]})
         self.assertEqual(maps["backgrounds"], {"1": "#abcdef"})
