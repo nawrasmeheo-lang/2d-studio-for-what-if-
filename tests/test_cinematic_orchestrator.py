@@ -30,6 +30,24 @@ class CinematicShotReviewTests(unittest.TestCase):
             saved = json.loads(Path(report["report"]).read_text(encoding="utf-8"))
             self.assertEqual(saved["status"], "pass")
 
+
+    def test_explicit_approval_allows_review_shot_to_continue(self):
+        with tempfile.TemporaryDirectory() as folder:
+            shot = Path(folder) / "shot.mp4"
+            shot.write_bytes(b"mock video")
+            probe = {"format": {"duration": "4.0"}, "streams": [
+                {"codec_type": "video", "width": 640, "height": 360}
+            ]}
+            with patch("rig2d.cinematic_orchestrator._probe", return_value=probe), \
+                 patch("rig2d.cinematic_orchestrator._preview", return_value=True):
+                report = inspect_shot(shot, 4.0, (1280, 720), folder)
+                Path(report["report"]).write_text(json.dumps({"approved": True}),
+                                                  encoding="utf-8")
+                approved_report = inspect_shot(shot, 4.0, (1280, 720), folder)
+            self.assertEqual(approved_report["status"], "review")
+            self.assertTrue(approved_report["approved"])
+            require_approved_shots([approved_report])
+
     def test_wrong_dimensions_require_review_and_block_auto_assembly(self):
         with tempfile.TemporaryDirectory() as folder:
             shot = Path(folder) / "shot.mp4"
