@@ -26,7 +26,7 @@ class RigSheetImportTests(unittest.TestCase):
                 "distinguishing_features": ["pink bob haircut", "blue polka-dot headband", "large blue eyes"],
                 "avoid": ["stickman conversion", "realistic anatomy", "costume changes"],
             }
-            with patch("rig2d.rig_sheet_import.analyze_image_json", return_value=analysis) as vision, \\
+            with patch("rig2d.rig_sheet_import.analyze_image_json", return_value=analysis) as vision, \
                  patch("rig2d.rig_sheet_import._generate_character") as generate:
                 package = root / "result" / "imported_character"
                 package.mkdir(parents=True)
