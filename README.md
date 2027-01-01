@@ -373,3 +373,43 @@ The story-to-world workflow automatically generates these props for each environ
 The two-batch cinematic upgrade adds deterministic actor IK, hand/socket attachments that carry held props through the unified scene compositor, reusable secondary-motion profiles, story-aware camera blocking, cross-shot identity continuity reports, and an episode preflight/edit plan. The story adapter now emits three-key camera tracks and automatically creates hand-reach IK tracks for pickup/attach actions that name a character hand.
 
 See [Cinematic 2D Production Upgrade](docs/CINEMATIC_PRODUCTION.md) for APIs, generated reports, compatibility notes, and current verification boundaries.
+
+## One-command automatic film production (production orchestrator)
+
+The complete pipeline can now be launched from one story file. This command
+connects the existing planning, character/world generation, world directing,
+scene rendering, dialogue/audio, edit assembly and subtitle stages:
+
+```bash
+python run_story_studio.py story.txt --provider gemini --output output/episode.mp4
+```
+
+Use `--provider openai` to select OpenAI instead. The orchestrator:
+1. Creates or reuses a validated story-plan checkpoint.
+2. Generates the named character packages, locked roster, environments and
+   environment props using the selected provider.
+3. Converts the generated world package into portable, identity-locked scene
+   manifests.
+4. Passes those exact manifests and generated assets to the existing episode
+   exporter, which renders shots, assembles the MP4, mixes audio and writes
+   subtitles.
+
+The production checkpoint is saved beside the output under
+`<output-name>.production/production_checkpoint.json`. Completed stages are
+reused when their artifacts still exist; failed stages record their error and
+can be retried without discarding earlier completed work. Character/image
+generation also keeps its own resumable asset cache. Use `--no-resume` to
+start a fresh orchestration checkpoint. The exporter still validates individual
+shot cache signatures before reusing rendered shots.
+
+Optional controls include `--target-duration-minutes`, `--fps`, `--width`,
+`--height`, `--quality`, `--seconds-per-scene`, `--no-props` and
+`--prop-mode scene|building|complete`. Long-form output requires enough AI
+story beats and valid provider credentials.
+
+This is an end-to-end software pipeline, not a claim that every generated
+character layer or motion is visually production-perfect. Image-model output,
+character identity, scene composition, motion and final audio/video still need
+visual and listening QA. Provider credentials must be configured locally as
+described above; no API keys are stored in the repository. Hydrogen API is not
+assumed or claimed as integrated by this orchestrator.
