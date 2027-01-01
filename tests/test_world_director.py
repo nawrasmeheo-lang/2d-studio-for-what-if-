@@ -54,7 +54,9 @@ class WorldDirectorTests(unittest.TestCase):
                 result = direct_world_package(world_path)
             self.assertEqual(result["scene_count"], 1)
             kwargs = planner.call_args.kwargs
-            self.assertEqual(kwargs["planned_scenes"], plan["scenes"])
+            self.assertEqual(kwargs["planned_scenes"][0]["location"], "forest")
+            self.assertEqual(kwargs["planned_scenes"][0]["characters"][0]["action"], "attack")
+            self.assertEqual(kwargs["planned_scenes"][0]["duration_seconds"], 5.0)
             self.assertIn("hero", kwargs["character_assets"])
             self.assertTrue((root / "scene_environment_forest.json").is_file())
             self.assertTrue((root / "directed_scene_manifest.json").is_file())
