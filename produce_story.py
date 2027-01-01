@@ -44,6 +44,56 @@ def _retime_manifest(path: Path, duration: float) -> None:
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+def _srt_timestamp(seconds: float) -> str:
+    if not math.isfinite(seconds) or seconds < 0:
+        raise ValueError("subtitle time must be finite and non-negative")
+    millis = int(round(seconds * 1000))
+    hours, millis = divmod(millis, 3_600_000)
+    minutes, millis = divmod(millis, 60_000)
+    whole_seconds, millis = divmod(millis, 1000)
+    return f"{hours:02d}:{minutes:02d}:{whole_seconds:02d},{millis:03d}"
+
+
+def write_episode_subtitles(manifests, output_path):
+    """Write an SRT track from per-shot dialogue cues on the episode timeline."""
+    entries = []
+    offset = 0.0
+    for manifest in manifests:
+        data = json.loads(Path(manifest).read_text(encoding="utf-8"))
+        duration = float(data.get("duration", 0))
+        if not math.isfinite(duration) or duration <= 0:
+            raise ValueError("subtitle source shot has invalid duration")
+        dialogue = data.get("metadata", {}).get("dialogue", [])
+        if not isinstance(dialogue, list):
+            raise ValueError("subtitle dialogue must be a list")
+        for speaker in dialogue:
+            name = str(speaker.get("character", "")).strip()
+            for line in speaker.get("lines", []):
+                text = str(line.get("text", "")).strip()
+                if not text:
+                    continue
+                start = float(line["start"])
+                end = float(line["end"])
+                if not (math.isfinite(start) and math.isfinite(end)
+                        and 0 <= start < end <= duration):
+                    raise ValueError("subtitle cue is outside its source shot")
+                entries.append((offset + start, offset + end,
+                                (name + ": " if name else "") + text))
+        offset += duration
+    entries.sort(key=lambda item: (item[0], item[1], item[2]))
+    target = Path(output_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    lines = []
+    for index, (start, end, text) in enumerate(entries, start=1):
+        safe_text = text.replace("\r\n", "\n").replace("\r", "\n")
+        lines.extend((str(index),
+                      f"{_srt_timestamp(start)} --> {_srt_timestamp(end)}",
+                      safe_text, ""))
+    temporary = target.with_name(target.name + ".tmp")
+    temporary.write_text("\n".join(lines), encoding="utf-8")
+    temporary.replace(target)
+    return target
+
 def produce_story(story_path, environment, character, output, fps=24,
                   viewport=(1280, 720), quality=2, seconds_per_scene=4.0,
                   ai_provider=None, narration=None, target_duration_seconds=None, character_assets=None, tts_provider='both'):
@@ -131,8 +181,9 @@ def produce_story(story_path, environment, character, output, fps=24,
         muxed.replace(output)
     actual_duration = (float(target_duration_seconds) if target_duration_seconds is not None
                        else len(manifests) * float(seconds_per_scene))
-    return {"output": str(output), "shots": len(manifests),
-            "duration_seconds": actual_duration,
+    subtitles_path = write_episode_subtitles(manifests, output.with_suffix(".srt"))
+    return {"output": str(output), "subtitles": str(subtitles_path),
+            "shots": len(manifests), "duration_seconds": actual_duration,
             "target_duration_seconds": target_duration_seconds,
             "narration": str(Path(narration).resolve()) if narration else None,
             "dialogue_lines": len(dialogue_tracks), "sound_effects": len(effect_tracks),
