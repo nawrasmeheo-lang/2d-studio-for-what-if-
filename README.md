@@ -351,6 +351,26 @@ When a shot is stretched to fit a long-form target runtime, dialogue cue start/e
 Dialogue audio resume: each synthesized line is cached with a SHA-256 signature over its text, provider, voice and delivery instructions. On restart, a valid normalized WAV is reused only when the signature matches and the WAV can be read; otherwise that line is regenerated. This avoids repeating paid TTS requests for unchanged dialogue while allowing changed text or voice settings to invalidate the cache.
 
 
+
+### AI asset quality, retries and resumable cache
+
+Character views, rig layers and environment backgrounds now use the shared
+`rig2d.asset_pipeline` validator. A generated PNG is staged and decoded
+before it replaces the destination; failed or malformed provider output is
+retried up to three times. Transparent character layers must contain visible
+pixels and a real transparent background. Resume only reuses an asset when its
+prompt fingerprint, provider, configured image model, requested size and
+transparency contract match. Each successful asset gets a local
+`.asset.json` sidecar with its SHA-256 and technical checks.
+
+The world generator writes `asset_quality_report.json` with dimensions,
+byte sizes, fingerprints and validation results for generated PNGs. This is
+technical QA only: it cannot prove that an image depicts the requested object,
+that a character remains visually identical across views, or that joint pivots
+are anatomically correct. Review the generated character sheets and scene
+composites before release. Provider keys remain in environment variables and
+are never copied into asset metadata.
+
 ## Extending the Studio with addons
 
 What If Studio supports trusted local Python addons that can contribute editor panels, commands, tools, and selectable render engines. See [Addon Development](docs/ADDON_DEVELOPMENT.md) for the manifest, API contract, lifecycle, and sample addons. Addons are in-process trusted code, not sandboxed; install only code you trust.
