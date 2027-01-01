@@ -27,7 +27,7 @@ FACE_FEATURES = ("eyes", "eyebrows", "mouth")
 FACE_VARIANT_LAYERS = tuple(f"{feature}_{expression}" for expression in EXPRESSIONS for feature in FACE_FEATURES)
 
 BONE_HIERARCHY = {
-    "root": null,
+    "root": None,
     "torso": "root",
     "head": "torso",
     "left_upper_arm": "torso",
@@ -180,7 +180,6 @@ def rig_reference_schema() -> dict:
         "landmark_meanings": LANDMARK_MEANINGS,
         "required_landmarks": list(REQUIRED_LANDMARKS),
         "required_layers": list(REQUIRED_LAYERS),
-        "rig_schema": rig_reference_schema(),
         "expressions": list(EXPRESSIONS),
         "views": list(VIEWS),
     }
@@ -296,6 +295,7 @@ def build_generation_request(brief: CharacterBrief, character_id: str) -> dict[s
         "required_expressions": list(EXPRESSIONS),
         "required_landmarks": list(REQUIRED_LANDMARKS),
         "required_layers": list(REQUIRED_LAYERS),
+        "rig_schema": rig_reference_schema(),
         "optional_layers": list(OPTIONAL_LAYERS),
         "face_variant_layers": list(FACE_VARIANT_LAYERS),
         "prompt": build_character_prompt(brief),
