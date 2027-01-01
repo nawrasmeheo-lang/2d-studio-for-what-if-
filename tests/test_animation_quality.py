@@ -47,6 +47,18 @@ class AnimationQualityReportTests(unittest.TestCase):
         self.assertTrue(any(issue["code"] == "bone_length_drift"
                             for issue in report["issues"]))
 
+    def test_rejects_malformed_pose_values_and_contacts(self):
+        with self.assertRaises(ValueError):
+            analyze_pose_sequence(self.rig, [
+                {"time": 0.0, "pose": {"root": "not-a-transform"}}
+            ])
+        with self.assertRaises(ValueError):
+            analyze_pose_sequence(self.rig, [
+                {"time": 0.0, "pose": {}, "contacts": {"head": FootLock()}}
+            ])
+        with self.assertRaises(ValueError):
+            analyze_pose_sequence(self.rig, [{"time": float("inf"), "pose": {}}])
+
     def test_rejects_non_monotonic_or_invalid_samples(self):
         with self.assertRaises(ValueError):
             analyze_pose_sequence(self.rig, [
