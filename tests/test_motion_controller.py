@@ -46,11 +46,22 @@ class ReferenceMotionTests(unittest.TestCase):
         self.assertNotEqual(walk["left_upper_leg"].rotation,
                             run["left_upper_leg"].rotation)
 
+    def test_motion_envelopes_fade_in_and_out_without_discontinuities(self):
+        event = MotionEvent(1, 3, "attack", fade_in=.4, fade_out=.5)
+        self.assertEqual(event.weight(.9), 0.)
+        self.assertEqual(event.weight(3.), 0.)
+        self.assertLess(event.weight(1.02), event.weight(1.2))
+        self.assertGreater(event.weight(2.5), 0.)
+        self.assertLess(event.weight(2.98), event.weight(2.7))
+        self.assertAlmostEqual(event.weight(2.), 1., places=7)
+
     def test_invalid_motion_and_non_locomotion_travel_rejected(self):
         with self.assertRaises(ValueError):
             MotionEvent(0, 1, "teleport")
         with self.assertRaises(ValueError):
             MotionEvent(0, 1, "attack", travel=10)
+        with self.assertRaises(ValueError):
+            MotionEvent(0, 1, "walk", fade_in=-.1)
 
 
 if __name__ == "__main__":
