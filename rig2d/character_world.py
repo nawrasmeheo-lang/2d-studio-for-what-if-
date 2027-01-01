@@ -15,7 +15,7 @@ from PIL import Image
 
 from .ai_text import generate_json
 from .ai_images import generate_image
-from .character_generation import CharacterBrief, write_generation_request
+from .character_generation import (CharacterBrief, write_generation_request,\n                                   build_rig_reference_prompt, LAYER_BINDINGS, LAYER_LANDMARK_PAIRS)
 from .character_import import import_character_package
 from .character_identity import create_identity_lock
 from .story_plan import load_story_plan
@@ -149,7 +149,7 @@ def _generate_character(brief_data: dict, root: Path, provider: str, resume: boo
         prompt = (
             f"Create ONLY the {part_descriptions[part]} for this exact 2D animated character. "
             f"{identity} Output a single isolated RGBA PNG with a genuinely transparent background. "
-            "Use a 1024x1024 canvas. Keep the part in its anatomically correct position on a "
+            f"Rig binding: layer {part} MUST bind to bone {bind_bone}; align its proximal pivot to {start_joint} and distal pivot to {end_joint}. " \n            "Use a 1024x1024 canvas. Keep the part in its anatomically correct position on a "
             "shared full-character coordinate sheet: head at upper center, torso center, arms "
             "beside torso, legs below pelvis. Include hidden overlap at the joint ends. No other "
             "body parts, no scenery, no shadow, no floor, no text, no border. The visible part "
