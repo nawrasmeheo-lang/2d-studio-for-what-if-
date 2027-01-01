@@ -62,10 +62,27 @@ def direct_world_package(world_manifest_path: str | Path) -> dict:
             layers.append({**layer, "asset": asset.relative_to(root).as_posix()})
         if not layers:
             raise ValueError(f"environment {location} has no layers")
+        props = []
+        for prop in source_data.get("props", []):
+            asset = (source.parent / prop["asset"]).resolve()
+            if not asset.is_relative_to(root) or not asset.is_file():
+                raise ValueError(f"prop asset for {location} is missing or unsafe")
+            portable_prop = {**prop, "asset": asset.relative_to(root).as_posix()}
+            states = prop.get("states", {})
+            if isinstance(states, dict):
+                portable_states = {}
+                for state, relative_asset in states.items():
+                    state_path = (source.parent / relative_asset).resolve()
+                    if not state_path.is_relative_to(root) or not state_path.is_file():
+                        raise ValueError(f"prop state asset for {location} is missing or unsafe")
+                    portable_states[state] = state_path.relative_to(root).as_posix()
+                portable_prop["states"] = portable_states
+            props.append(portable_prop)
         portable = {
             "version": 1,
             "size": source_data["size"],
             "layers": layers,
+            "props": props,
             "anchors": source_data.get("anchors", {}),
         }
         target = root / f"scene_environment_{location}.json"
