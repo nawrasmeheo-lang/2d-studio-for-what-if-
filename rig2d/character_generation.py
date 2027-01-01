@@ -57,7 +57,7 @@ def build_visual_style_reference(style: str | None = None) -> str:
         return (
             "CHARACTER-SPECIFIC ART DIRECTION (highest priority):\n"
             + style.strip()
-            + "\\nPreserve the reference character's own design language, anatomy, silhouette, "
+            + "\nPreserve the reference character's own design language, anatomy, silhouette, "
               "face, costume and proportions. Do not convert it into a stickman or another "
               "unrequested style."
         )
