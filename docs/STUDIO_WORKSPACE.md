@@ -24,4 +24,4 @@ The window title and workspace indicator show when there are unsaved changes. Sa
 | `Space` | Play / pause |
 | `Delete` | Delete selected scene object |
 
-Scene changes preserve their own rig pose, keyframes, objects and backgrounds. Duplicated scene state is deep-copied so later edits do not affect the source scene.
+Scene changes preserve their own rig pose, keyframes, objects and backgrounds. Duplicated scene state is deep-copied so later edits do not affect the source scene. When a layered character is loaded, the timeline track selector follows that rig's bone list and displays keyframe markers from the actor's bone tracks as well as the built-in rig tracks.
