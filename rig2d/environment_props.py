@@ -160,7 +160,8 @@ def _validate_blueprints(raw, props: list[dict]) -> list[dict]:
 def generate_environment_props(environment_manifest_path: str | Path, scene_description: str, *,
                                provider: str = "openai", max_props: int = 12,
                                resume: bool = True, mode: str = "scene",
-                               categories=None, include_blueprints: bool = True) -> dict:
+                               categories=None, include_blueprints: bool = True,
+                               required_props=None) -> dict:
     """Generate individually reusable transparent props and optional construction blueprints."""
     if provider not in {"openai", "gemini"}:
         raise ValueError("provider must be openai or gemini")
@@ -175,6 +176,15 @@ def generate_environment_props(environment_manifest_path: str | Path, scene_desc
         raise ValueError("categories must be a non-empty subset of supported categories")
     if type(include_blueprints) is not bool:
         raise ValueError("include_blueprints must be boolean")
+    required_names = []
+    if required_props is not None:
+        if not isinstance(required_props, (list, tuple)) or not all(
+            isinstance(name, str) and name.strip() for name in required_props
+        ):
+            raise ValueError("required_props must contain non-empty names")
+        required_names = list(dict.fromkeys(name.strip() for name in required_props))
+        if len(required_names) > max_props:
+            raise ValueError("max_props is smaller than the required story prop count")
 
     manifest_path = Path(environment_manifest_path).expanduser().resolve()
     if not manifest_path.is_file():
@@ -196,7 +206,8 @@ def generate_environment_props(environment_manifest_path: str | Path, scene_desc
     context = json.dumps({
         "description": scene_description.strip(), "mode": mode,
         "categories": sorted(selected_categories), "max_props": max_props,
-        "include_blueprints": include_blueprints, "size": size,
+        "include_blueprints": include_blueprints, "required_props": required_names,
+        "size": size,
     }, ensure_ascii=False, sort_keys=True)
     context_hash = hashlib.sha256(context.encode("utf-8")).hexdigest()
     props_manifest_path = root / "props_manifest.json"
@@ -243,7 +254,9 @@ state_variants is an array of objects with name and a visual description for sta
 as open, closed, broken, repaired, lit, unlit or depleted. Include variants only where
 they materially help the story.
 {blueprint_instruction}
-For building mode include practical modular construction objects: foundation segments,
+Required exact prop names that must appear in the output: {json.dumps(required_names, ensure_ascii=False)}.
+Do not rename or omit any required prop. Add other useful objects only within the remaining limit.
+For building mode include practical modular construction objects:
 wall panels, corners, door and window frames, roof sections, beams and stairs. Make
 blueprint dependencies physically sensible (foundation before walls, walls before roof).
 SCENE:
@@ -252,6 +265,10 @@ SCENE:
     result = generate_json(prompt, provider=provider)
     props = _validate_props(result.get("props") if isinstance(result, dict) else None,
                             max_props, selected_categories)
+    generated_names = {item["name"].casefold() for item in props}
+    missing_required = [name for name in required_names if name.casefold() not in generated_names]
+    if missing_required:
+        raise ValueError("AI prop plan omitted required story props: " + ", ".join(missing_required))
     props_dir = root / "props"
     props_dir.mkdir(parents=True, exist_ok=True)
     generated = []
