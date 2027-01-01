@@ -51,10 +51,8 @@ def plan_camera_keys(shot, environment_size):
     if mood in ("tense", "impact", "fear", "surprise"):
         intensity = max(intensity, 0.55)
     direction = str(shot.get("camera_direction", "")).lower()
-    speakers = {str(line.get("character", "")).casefold()
-                for line in shot.get("dialogue", []) if isinstance(line, dict)}
     primary_index = next((i for i, actor in enumerate(actors)
-                          if str(actor.get("name", "")).casefold() in speakers), 0)
+                          if actor.get("dialogue") or actor.get("speech")), 0)
     if framing in ("close", "close-up", "extreme-close", "over-shoulder"):
         start_center, end_center = starts[primary_index], ends[primary_index]
     else:
