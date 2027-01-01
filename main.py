@@ -769,11 +769,12 @@ class Editor(QMainWindow):
         if not folder:
             return
         def work():
-            from rig2d.character_generation import build_rig_reference_prompt, rig_reference_schema
+            from rig2d.character_generation import (build_rig_reference_prompt, rig_reference_schema, build_visual_style_reference)
             target = Path(folder)
             target.mkdir(parents=True, exist_ok=True)
             prompt_path = target / "rig_reference_prompt.txt"
             schema_path = target / "rig_schema.json"
+            visual_path = target / "visual_style_reference.txt"
             prompt_path.write_text(build_rig_reference_prompt(), encoding="utf-8")
             schema_path.write_text(
                 json.dumps(rig_reference_schema(), ensure_ascii=False, indent=2),
@@ -781,6 +782,7 @@ class Editor(QMainWindow):
             return json.dumps({
                 "prompt": str(prompt_path),
                 "schema": str(schema_path),
+                "visual_style": str(visual_path),
                 "bones": 15,
                 "layers": 14,
             }, ensure_ascii=False, indent=2)
