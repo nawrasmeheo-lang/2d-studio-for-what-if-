@@ -22,7 +22,7 @@ def build_scene_session(scene, renderer, actor_players, viewport):
         anchor = actor_source_anchor(player, viewport)
         placement = ActorPlacement(world, anchor, actor.z, actor.scale)
         tracks.append(ActorTrack(player, lambda t, p=placement: p))
-    session = UnifiedSceneSession(renderer, scene.environment, tracks)
+    session = UnifiedSceneSession(renderer, scene.environment, tracks, scene.prop_events)
     center = (scene.environment.size[0] / 2, scene.environment.size[1] / 2)
     camera_at = lambda t: sample_camera(scene.camera, t, center)
     return session, camera_at
