@@ -118,3 +118,68 @@ def generate_json(prompt: str, **kwargs) -> dict:
     if not isinstance(value, dict):
         raise AIProviderError("AI response must be a JSON object")
     return value
+
+def analyze_image_json(image_path: str, prompt: str, *, provider: str | None = None,
+                       model: str | None = None, timeout: float = 90.0) -> dict:
+    """Ask a vision-capable text model to extract structured data from an image."""
+    from pathlib import Path
+    import base64
+    path = Path(image_path)
+    if not path.is_file():
+        raise FileNotFoundError(path)
+    suffix = path.suffix.lower()
+    mime = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+            ".webp": "image/webp"}.get(suffix)
+    if mime is None:
+        raise ValueError("supported image formats are PNG, JPEG and WEBP")
+    encoded = base64.b64encode(path.read_bytes()).decode("ascii")
+    selected = (provider or os.getenv("AI_PROVIDER", "openai")).strip().lower()
+    if selected == "openai":
+        key = os.getenv("OPENAI_API_KEY")
+        if not key:
+            raise AIProviderError("OPENAI_API_KEY is not configured")
+        payload = {
+            "model": model or os.getenv("OPENAI_VISION_MODEL", os.getenv("OPENAI_MODEL", "gpt-4.1-mini")),
+            "input": [{"role": "user", "content": [
+                {"type": "input_text", "text": prompt},
+                {"type": "input_image", "image_url": f"data:{mime};base64,{encoded}"},
+            ]}],
+        }
+        result = _post_json("https://api.openai.com/v1/responses", payload,
+                            {"Authorization": f"Bearer {key}"}, timeout)
+        raw = "\\n".join(
+            part["text"] for item in result.get("output", [])
+            for part in item.get("content", [])
+            if part.get("type") == "output_text" and isinstance(part.get("text"), str)
+        ).strip()
+    elif selected == "gemini":
+        key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
+        if not key:
+            raise AIProviderError("GEMINI_API_KEY (or GOOGLE_API_KEY) is not configured")
+        chosen = model or os.getenv("GEMINI_VISION_MODEL", os.getenv("GEMINI_MODEL", "gemini-2.5-flash"))
+        from urllib.parse import quote
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{quote(chosen, safe='')}:generateContent?key={quote(key, safe='')}"
+        result = _post_json(url, {"contents": [{"parts": [
+            {"text": prompt}, {"inline_data": {"mime_type": mime, "data": encoded}},
+        ]}]}, {}, timeout)
+        raw = "\\n".join(
+            part["text"] for candidate in result.get("candidates", [])
+            for part in candidate.get("content", {}).get("parts", [])
+            if isinstance(part.get("text"), str)
+        ).strip()
+    else:
+        raise ValueError("provider must be 'openai' or 'gemini'")
+    if raw.startswith("```"):
+        raw = raw.split("\\n", 1)[-1]
+        if raw.endswith("```"):
+            raw = raw[:-3].strip()
+        if raw.lower().startswith("json"):
+            raw = raw[4:].strip()
+    try:
+        value = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise AIProviderError(f"Vision model did not return valid JSON: {exc}") from exc
+    if not isinstance(value, dict):
+        raise AIProviderError("Vision model must return a JSON object")
+    return value
+
