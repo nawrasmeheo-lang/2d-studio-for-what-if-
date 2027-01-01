@@ -82,6 +82,28 @@ class CharacterWorldWorkflowTests(unittest.TestCase):
             self.assertEqual(first["characters"], second["characters"])
             briefs.assert_called_once()
 
+    def test_environment_background_refresh_preserves_existing_props_and_layers(self):
+        from rig2d.character_world import _generate_environment
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            folder_path = root / "environments" / "forest"
+            folder_path.mkdir(parents=True)
+            Image.new("RGBA", (640, 360), (30, 40, 50, 255)).save(folder_path / "background.png")
+            original = {
+                "version": 1, "size": [640, 360],
+                "layers": [{"asset": "background.png", "depth": 1.0},
+                           {"asset": "mist.png", "depth": 0.2}],
+                "anchors": {"center": [320, 300]},
+                "props": [{"id": "sword", "name": "Sword", "category": "weapons_tools",
+                           "asset": "props/sword.png", "position": [200, 200],
+                           "size": [80, 20], "depth": 1.0}],
+            }
+            (folder_path / "environment.json").write_text(json.dumps(original), encoding="utf-8")
+            result = _generate_environment("forest", [], root, "openai", True)
+            data = json.loads(result.read_text(encoding="utf-8"))
+            self.assertEqual(data["props"], original["props"])
+            self.assertIn({"asset": "mist.png", "depth": 0.2}, data["layers"])
+
 
 if __name__ == "__main__":
     unittest.main()
