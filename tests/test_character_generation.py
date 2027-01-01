@@ -44,8 +44,8 @@ class CharacterGenerationTests(unittest.TestCase):
         self.assertIn("eyes_happy", prompt)
         self.assertIn("left_upper_arm", prompt)
         self.assertIn("forearm_left -> left_lower_arm", prompt)
-        self.assertIn("oversized white/light-grey hooded sweatshirt", prompt)
-        self.assertIn("chunky white sneakers", prompt)
+        self.assertIn("Preserve the reference character's own design language", prompt)
+        self.assertIn("Do not convert it into a stickman", prompt)
         self.assertIn("expressive sharp white eye shapes", build_visual_style_reference())
 
     def test_rejects_unsafe_character_id(self):
