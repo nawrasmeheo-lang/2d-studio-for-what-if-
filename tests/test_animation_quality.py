@@ -66,6 +66,8 @@ class AnimationQualityReportTests(unittest.TestCase):
             ], fps=24)
         with self.assertRaises(ValueError):
             analyze_pose_sequence(self.rig, [], fps=0)
+        with self.assertRaises(ValueError):
+            analyze_pose_sequence(self.rig, [], fps="24")
 
 
 if __name__ == "__main__":
