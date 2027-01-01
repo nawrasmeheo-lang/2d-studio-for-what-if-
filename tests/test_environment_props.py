@@ -152,6 +152,25 @@ class EnvironmentPropsTests(unittest.TestCase):
             self.assertEqual(json.loads(path.read_text(encoding="utf-8")), original)
             images.assert_not_called()
 
+    @patch("rig2d.environment_props.generate_image")
+    @patch("rig2d.environment_props.generate_json")
+    def test_requires_story_requested_visual_states(self, planner, images):
+        planner.return_value = {"props": [{
+            "name": "Wooden door", "category": "architecture",
+            "description": "A wooden door.", "x": 0.5, "y": 0.7,
+            "width": 0.2, "depth": 1.0, "interaction": "open_close",
+        }], "blueprints": []}
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            path = root / "environment.json"
+            path.write_text(json.dumps({"version": 1, "size": [640, 360], "layers": []}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "required visual states"):
+                generate_environment_props(
+                    path, "A room with a door.", required_props=["Wooden door"],
+                    required_states={"Wooden door": ["open", "closed"]},
+                )
+            images.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
