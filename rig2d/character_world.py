@@ -116,7 +116,8 @@ def _generate_character(brief_data: dict, root: Path, provider: str, resume: boo
         f"Character identity: {name}. {brief.description}. Body: {brief.body_type}. "
         f"Costume: {brief.costume}. Palette: {', '.join(brief.palette)}. "
         f"Distinctive traits: {', '.join(brief.distinguishing_features)}. "
-        f"Style: {brief.visual_style}. Preserve these exact identity traits."
+        f"Style: {brief.visual_style}. Preserve these exact identity traits.\\n"
+        f"Use this exact Rig2D bone and layer contract:\\n{build_rig_reference_prompt()}"
     )
     files = {}
     for view in ("front", "three_quarter", "side", "back"):
@@ -146,10 +147,13 @@ def _generate_character(brief_data: dict, root: Path, provider: str, resume: boo
     }
     for part in parts:
         path = package / "layers" / f"{part}.png"
+        bind_bone = LAYER_BINDINGS[part]
+        start_joint, end_joint = LAYER_LANDMARK_PAIRS[part]
         prompt = (
             f"Create ONLY the {part_descriptions[part]} for this exact 2D animated character. "
             f"{identity} Output a single isolated RGBA PNG with a genuinely transparent background. "
-            f"Rig binding: layer {part} MUST bind to bone {bind_bone}; align its proximal pivot to {start_joint} and distal pivot to {end_joint}. " \n            "Use a 1024x1024 canvas. Keep the part in its anatomically correct position on a "
+            f"Rig binding: layer {part} MUST bind to bone {bind_bone}; align its proximal pivot to {start_joint} and distal pivot to {end_joint}. "
+            "Use a 1024x1024 canvas. Keep the part in its anatomically correct position on a "
             "shared full-character coordinate sheet: head at upper center, torso center, arms "
             "beside torso, legs below pelvis. Include hidden overlap at the joint ends. No other "
             "body parts, no scenery, no shadow, no floor, no text, no border. The visible part "
