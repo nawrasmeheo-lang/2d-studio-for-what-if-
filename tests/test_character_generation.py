@@ -6,7 +6,7 @@ from pathlib import Path
 from rig2d.character_generation import (
     CharacterBrief, OPTIONAL_LAYERS, FACE_VARIANT_LAYERS, REQUIRED_LANDMARKS, REQUIRED_LAYERS, VIEWS,
     build_character_prompt, build_generation_request, validate_generation_manifest,
-    build_rig_reference_prompt, rig_reference_schema,
+    build_rig_reference_prompt, rig_reference_schema, build_visual_style_reference,
     write_generation_request,
 )
 
@@ -44,6 +44,9 @@ class CharacterGenerationTests(unittest.TestCase):
         self.assertIn("eyes_happy", prompt)
         self.assertIn("left_upper_arm", prompt)
         self.assertIn("forearm_left -> left_lower_arm", prompt)
+        self.assertIn("oversized white/light-grey hooded sweatshirt", prompt)
+        self.assertIn("chunky white sneakers", prompt)
+        self.assertIn("expressive sharp white eye shapes", build_visual_style_reference())
 
     def test_rejects_unsafe_character_id(self):
         with self.assertRaises(ValueError):
@@ -87,6 +90,7 @@ class CharacterGenerationTests(unittest.TestCase):
             self.assertTrue((Path(directory) / "generation_prompt.txt").is_file())
             self.assertTrue((Path(directory) / "rig_reference_prompt.txt").is_file())
             self.assertTrue((Path(directory) / "rig_schema.json").is_file())
+            self.assertTrue((Path(directory) / "visual_style_reference.txt").is_file())
 
 
 if __name__ == "__main__":
