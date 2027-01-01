@@ -199,8 +199,15 @@ def _generate_environment(location: str, scenes: list[dict], root: Path,
         "readable silhouettes and lighting suitable for compositing animated characters."
     )
     image_path = folder / "background.png"
-    _generate_or_resume(prompt, image_path, provider, transparent=False,
-                        resume=resume, size="1536x1024")
+    # Preserve an existing, user-authored/legacy background when refreshing its
+    # environment manifest. It has no prompt sidecar, so it cannot be safely
+    # attributed to the current prompt; validating it is safer than overwriting it.
+    legacy_background = resume and image_path.is_file() and not _metadata_path(image_path).is_file()
+    if legacy_background:
+        inspect_png(image_path)
+    else:
+        _generate_or_resume(prompt, image_path, provider, transparent=False,
+                            resume=resume, size="1536x1024")
     with Image.open(image_path) as image:
         environment_size = list(image.size)
     path = folder / "environment.json"
