@@ -1,6 +1,7 @@
 """Sequential deterministic performance playback with explicit secondary state."""
 from dataclasses import dataclass, replace
 from copy import deepcopy
+from bisect import bisect_right
 from math import isfinite
 from .motion_controller import MotionController
 from .secondary import Spring,lock_foot,FootLock
@@ -8,6 +9,38 @@ from .render_cache import RenderCache
 from .secondary_rig import SecondaryRig
 from .contact_rig import ContactRig,gait_contacts
 from .actor_ik import sample_ik_targets, bone_attachment
+
+
+def _sample_viseme(time, cues, starts=None, blend_window=0.04):
+    """Sample a viseme and softly blend adjacent poses without bridging pauses."""
+    if not cues:
+        return None
+    starts = starts if starts is not None else tuple(
+        cue.get("start", 0.0) for cue in cues
+    )
+    index = bisect_right(starts, time) - 1
+
+    # Check the boundary on either side of the insertion point so the
+    # crossfade remains continuous both before and after the next cue starts.
+    for left_index in (index - 1, index):
+        if not 0 <= left_index < len(cues) - 1:
+            continue
+        previous, following = cues[left_index:left_index + 2]
+        first_shape, second_shape = previous.get("shape"), following.get("shape")
+        gap = float(following.get("start", 0.0)) - float(previous.get("end", 0.0))
+        if (first_shape != second_shape and 0.0 <= gap <= blend_window
+                and first_shape and second_shape):
+            boundary = (float(previous["end"]) + float(following["start"])) / 2.0
+            half = blend_window / 2.0
+            if boundary - half <= time <= boundary + half:
+                amount = (time - (boundary - half)) / blend_window
+                return (first_shape, second_shape, max(0.0, min(1.0, amount)))
+
+    if 0 <= index < len(cues):
+        current = cues[index]
+        if current.get("start", 0.0) <= time < current.get("end", 0.0):
+            return current.get("shape")
+    return None
 
 @dataclass
 class PlaybackState:
@@ -23,7 +56,9 @@ class PlaybackState:
 class PerformancePlayer:
     def __init__(self,character,events=(),cues=(),poses=None,secondary_bones=("torso","head"),chain_bindings=(),wind=(0.,0.),gravity=(0.,30.),leg_bindings=(),face_events=(),phonemes=(),ik_events=(),attachment_points=None):
         self.character=character
-        self.events=tuple(events);self.cues=tuple(cues);self.face_events=tuple(face_events);self.phonemes=tuple(phonemes)
+        self.events=tuple(events);self.cues=tuple(cues);self.face_events=tuple(face_events)
+        self.phonemes=tuple(sorted(phonemes, key=lambda cue: cue.get("start", 0.0)))
+        self._phoneme_starts=tuple(cue.get("start", 0.0) for cue in self.phonemes)
         self.ik_events=tuple(ik_events);self.attachment_points=dict(attachment_points or {})
         self._last_pose=None
         self._ik_world_transform=None
@@ -109,8 +144,7 @@ class PerformancePlayer:
         else:
             parts = self.character.parts
         pose = self.advance(t)
-        viseme = next((cue.get("shape") for cue in self.phonemes
-                       if cue.get("start", 0) <= t < cue.get("end", 0)), None)
+        viseme = _sample_viseme(t, self.phonemes, self._phoneme_starts)
         if viseme is not None and hasattr(self.character, "_viseme_parts"):
             return self.character.render(pose, size, quality, safe, expression, viseme)
         return self.cache.scene(parts,pose,size,quality,safe)
