@@ -115,3 +115,23 @@ start time.
 The proportion template is only a fallback. Production-quality movement
 depends on correctly generated separate layers, hidden joint overlap, accurate
 landmarks and visual review. A flattened image cannot provide these by itself.
+
+
+## Rig2D AI reference contract
+
+The generation prompt includes the canonical bone hierarchy and the exact
+layer-to-bone bindings used by `character_import.py`. The machine-readable
+schema is available through `rig_reference_schema()`, and the reusable prompt
+through `build_rig_reference_prompt()`.
+
+The desktop AI panel's **AI: Export Rig2D character reference** action writes
+both `rig_reference_prompt.txt` and `rig_schema.json`. The automatic world
+generator also writes those files inside each character package and appends
+the same structural contract to its model-view and per-part generation
+prompts. Each generated layer prompt names its required bone and anatomical
+landmark endpoints explicitly.
+
+This gives the image model a consistent naming and attachment contract, but
+does not make the image model a deterministic rig editor. Pixel landmark
+coordinates, overlap quality, and silhouette alignment must still be checked
+by the importer quality report and rendered pose review.
