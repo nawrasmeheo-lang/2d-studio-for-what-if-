@@ -73,6 +73,13 @@ class EnvironmentPropModelTests(unittest.TestCase):
             }), encoding="utf-8")
             with self.assertRaises(ValueError):
                 load_environment(path)
+    def test_rejects_out_of_bounds_attachment_and_collision(self):
+        base = dict(id="door", name="Door", category="architecture",
+                    asset="door.png", position=(10, 20), size=(40, 80))
+        with self.assertRaises(ValueError):
+            EnvironmentProp(**(base | {"attachment_points": {"handle": [1.2, 0.5]}}))
+        with self.assertRaises(ValueError):
+            EnvironmentProp(**(base | {"collision": [0.8, 0.2, 0.4, 0.5]}))
 
 
 if __name__ == "__main__":
