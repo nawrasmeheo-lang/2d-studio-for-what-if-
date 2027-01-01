@@ -1,0 +1,143 @@
+"""Offscreen Qt integration tests for the real desktop studio window.
+
+These tests exercise actual widgets and signal wiring without requiring a display
+server, user input, AI credentials, or external services.
+"""
+import os
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+
+pytest.importorskip("PySide6", reason="desktop UI tests require PySide6")
+
+from PySide6.QtWidgets import QApplication, QMessageBox, QPushButton
+
+from main import Editor
+
+
+class StudioUiEndToEndTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.editor = Editor()
+        self.editor.show()
+        self.app.processEvents()
+
+    def tearDown(self):
+        self.editor.timer.stop()
+        with patch(
+            "main.QMessageBox.question",
+            return_value=QMessageBox.StandardButton.Discard,
+        ):
+            self.editor.close()
+        self.editor.deleteLater()
+        self.app.processEvents()
+
+    def button(self, text):
+        matches = [
+            button for button in self.editor.findChildren(QPushButton)
+            if button.text() == text
+        ]
+        self.assertTrue(matches, f"UI button not found: {text}")
+        return matches[0]
+
+    def test_scene_controls_update_visible_scene_and_stage(self):
+        self.button("＋ New").click()
+        self.app.processEvents()
+        self.assertEqual(self.editor.scene_select.currentIndex(), 3)
+        self.assertEqual(self.editor.active_scene, 3)
+
+        self.editor.stage.add_prop("tree")
+        self.app.processEvents()
+        self.assertEqual(self.editor.prop_list.count(), 1)
+        self.assertIn("Tree", self.editor.prop_list.item(0).text())
+
+        self.button("Duplicate").click()
+        self.app.processEvents()
+        self.assertEqual(self.editor.scene_select.currentIndex(), 4)
+        self.assertEqual(len(self.editor.stage.objects), 1)
+        self.assertEqual(self.editor.stage.objects[0]["kind"], "tree")
+
+        with patch("main.QInputDialog.getText", return_value=("Closing", True)):
+            self.button("Rename").click()
+        self.app.processEvents()
+        self.assertEqual(self.editor.scene_select.currentText(), "Closing")
+
+        with patch(
+            "main.QMessageBox.question",
+            return_value=QMessageBox.StandardButton.Yes,
+        ):
+            self.button("Delete").click()
+        self.app.processEvents()
+        self.assertEqual(self.editor.scene_select.count(), 4)
+        self.assertNotIn("Closing", [
+            self.editor.scene_select.itemText(i)
+            for i in range(self.editor.scene_select.count())
+        ])
+
+    def test_timeline_controls_create_seek_and_delete_keyframe(self):
+        self.editor.slider.setValue(12)
+        self.editor.stage.pose["head"][2] = 35
+        self.button("◆ Add keyframe").click()
+        self.app.processEvents()
+        self.assertIn(12, self.editor.keys)
+        self.assertEqual(self.editor.keys[12]["head"][2], 35)
+
+        self.editor.slider.setValue(24)
+        self.editor.stage.pose["head"][2] = 55
+        self.editor.key()
+        self.editor.slider.setValue(18)
+        self.assertAlmostEqual(self.editor.stage.pose["head"][2], 45)
+
+        self.editor.slider.setValue(24)
+        self.button("Delete key at frame").click()
+        self.app.processEvents()
+        self.assertNotIn(24, self.editor.keys)
+        self.assertIn(12, self.editor.keys)
+
+    def test_save_and_reopen_round_trip_restores_scenes_props_and_timeline(self):
+        with tempfile.TemporaryDirectory() as folder:
+            project = str(Path(folder) / "ui-roundtrip.whatif")
+            self.editor.stage.add_prop("lamp")
+            self.editor.slider.setValue(8)
+            self.editor.stage.pose["right_arm"][2] = 42
+            self.editor.key()
+            self.editor.add_scene()
+            self.editor.stage.add_prop("chair")
+
+            with patch("main.QFileDialog.getSaveFileName", return_value=(project, "")):
+                self.assertTrue(self.editor.save())
+            self.assertTrue(Path(project).is_file())
+            self.assertFalse(self.editor.is_dirty)
+
+            reopened = Editor()
+            try:
+                with patch("main.QFileDialog.getOpenFileName", return_value=(project, "")):
+                    reopened.load()
+                self.app.processEvents()
+                self.assertEqual(reopened.scene_catalog.names, self.editor.scene_catalog.names)
+                self.assertEqual(reopened.active_scene, 3)
+                self.assertEqual([obj["kind"] for obj in reopened.stage.objects], ["chair"])
+                self.assertIn(8, reopened.scene_keys["0"])
+                self.assertEqual(reopened.scene_keys["0"][8]["right_arm"][2], 42)
+                self.assertFalse(reopened.is_dirty)
+            finally:
+                reopened.timer.stop()
+                with patch(
+                    "main.QMessageBox.question",
+                    return_value=QMessageBox.StandardButton.Discard,
+                ):
+                    reopened.close()
+                reopened.deleteLater()
+                self.app.processEvents()
+
+
+if __name__ == "__main__":
+    unittest.main()
