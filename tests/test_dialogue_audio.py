@@ -89,9 +89,11 @@ class DialogueAudioTests(unittest.TestCase):
                     wav.setframerate(100)
                     wav.writeframes(b"\\x00\\x00" * 200)
                 return dst
-            with patch("rig2d.dialogue_audio.generate_speech", side_effect=fake_generate), \\
-                 patch("rig2d.dialogue_audio._normalise_wav", side_effect=fake_normalise), \\
-                 patch("rig2d.dialogue_audio._merge_cues", return_value=[]):
+            with (
+                patch("rig2d.dialogue_audio.generate_speech", side_effect=fake_generate),
+                patch("rig2d.dialogue_audio._normalise_wav", side_effect=fake_normalise),
+                patch("rig2d.dialogue_audio._merge_cues", return_value=[]),
+            ):
                 first = synthesize_manifest_dialogue(manifest, root / "audio", provider_mode="both")
                 second = synthesize_manifest_dialogue(manifest, root / "audio", provider_mode="both")
             self.assertEqual(len(first), 1)
