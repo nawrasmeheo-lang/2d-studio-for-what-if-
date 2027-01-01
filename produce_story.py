@@ -237,7 +237,7 @@ def assemble_episode_video(shot_paths, edit_plan, output, fps, viewport):
 
 def produce_story(story_path, environment, character, output, fps=24,
                   viewport=(1280, 720), quality=2, seconds_per_scene=4.0,
-                  ai_provider=None, narration=None, target_duration_seconds=None, character_assets=None, tts_provider='both', resume=True):
+                  ai_provider=None, narration=None, target_duration_seconds=None, character_assets=None, tts_provider='both', resume=True, planned_manifests=None):
     story_path = Path(story_path).resolve()
     output = Path(output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -246,7 +246,8 @@ def produce_story(story_path, environment, character, output, fps=24,
                     if target_duration_seconds is not None else None)
     if target_duration_seconds is not None and not ai_provider:
         raise ValueError("Select OpenAI or Gemini to generate enough distinct story beats for a long-form episode")
-    manifests = plan_story(
+    manifests = ([Path(path).resolve() for path in planned_manifests]
+                 if planned_manifests is not None else plan_story(
         story_path.read_text(encoding="utf-8"),
         {"default": env_path},
         character,
@@ -254,7 +255,7 @@ def produce_story(story_path, environment, character, output, fps=24,
         ai_provider=ai_provider,
         target_shots=target_shots,
         character_assets=character_assets,
-    )
+    ))
     if not manifests:
         raise ValueError("story planning produced no shots")
     if target_duration_seconds is not None:
