@@ -359,3 +359,8 @@ What If Studio supports trusted local Python addons that can contribute editor p
 ## Environment Props addon
 
 The `addons/environment-props` extension can populate an existing `environment.json` with story-relevant swords, tools, furniture, kitchenware, building details, decoration and plants. It generates each prop as an independent transparent PNG layer with normalized placement and depth, and caches successful outputs for resumable reruns. See [Environment Props addon documentation](docs/ENVIRONMENT_PROPS_ADDON.md).
+
+
+## Environment Props Pro
+
+The Environment Props Pro addon creates standalone, story-aware objects and modular building kits. Props are first-class environment data with world position, size, depth, interaction metadata, optional visual states and attachment points. Timed prop events render through the existing camera pipeline. The new construction module provides inventory, atomic recipes, grid-snapped blueprints and dependency-aware staged placement. See [Environment Props Pro](docs/ENVIRONMENT_PROPS_PRO.md).
