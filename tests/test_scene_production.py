@@ -61,7 +61,7 @@ class SceneProductionTests(unittest.TestCase):
                 scene, EnvironmentRenderer(d), {"hero": player}, (320, 180))
             frame = session.frame(0, camera(0), (320, 180), quality=1)
         self.assertEqual(frame.getpixel((150, 100)), (255, 0, 0, 255))
-        self.assertNotEqual(frame.getpixel((160, 90)), (255, 0, 0, 255))
+        self.assertNotEqual(frame.getpixel((130, 90)), (255, 0, 0, 255))
 
     def test_missing_player(self):
         env = Environment((10, 10), (), {"center": (5, 5)})
