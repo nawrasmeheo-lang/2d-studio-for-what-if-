@@ -1,8 +1,8 @@
 """Persistent character playback feeding the unified scene pipeline."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import isfinite
 from .actor_surface import ActorPlacement,actor_surface
-from .frame_pipeline import FramePipeline,FramePlan
+from .frame_pipeline import FramePipeline,FramePlan\nfrom .prop_system import PropEvent
 
 @dataclass(frozen=True)
 class ActorTrack:
@@ -13,7 +13,7 @@ class ActorTrack:
         if not callable(self.placement): raise TypeError("placement requires callable(time)")
 
 class UnifiedSceneSession:
-    def __init__(self,renderer,environment,actors=()):
+    def __init__(self,renderer,environment,actors=(),prop_events=()):
         self.pipeline=FramePipeline(renderer,environment)
         self.actors=tuple(actors)
         if not all(isinstance(a,ActorTrack) for a in self.actors): raise TypeError("invalid actor track")
@@ -32,7 +32,7 @@ class UnifiedSceneSession:
                 placement=track.placement(time)
                 if not isinstance(placement,ActorPlacement): raise TypeError("invalid placement")
                 surfaces.append(actor_surface(track.player,time,camera,viewport,placement,quality,safe))
-            frame=self.pipeline.render(camera,viewport,time,surfaces,plan,background)
+            active_plan = FramePlan(prop_events=self.prop_events) if plan is None else plan\n            if self.prop_events:\n                active_plan = replace(active_plan, prop_events=tuple(active_plan.prop_events) + self.prop_events)\n            frame=self.pipeline.render(camera,viewport,time,surfaces,active_plan,background)
         except Exception:
             self.reset()
             raise
