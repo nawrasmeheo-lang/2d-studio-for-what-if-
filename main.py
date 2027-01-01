@@ -570,6 +570,21 @@ class Editor(QMainWindow):
         self._load_scene_state(index)
         self.statusBar().showMessage(f"Scene {index + 1} selected", 2500)
 
+
+    def _refresh_actor_timeline_tracks(self):
+        names = list(self.stage.actor.rig.order) if self.stage.actor is not None else list(DEFAULT.keys())
+        self.visible_tracks = names
+        if hasattr(self, "track_choice"):
+            current = self.track_choice.currentText()
+            self.track_choice.blockSignals(True)
+            self.track_choice.clear()
+            self.track_choice.addItems(names)
+            if current in names:
+                self.track_choice.setCurrentText(current)
+            self.track_choice.blockSignals(False)
+        if hasattr(self, "track_list"):
+            self._refresh_timeline_tracks()
+
     def add_timeline_track(self):
         joint = self.track_choice.currentText()
         if joint not in self.visible_tracks:
@@ -591,7 +606,10 @@ class Editor(QMainWindow):
             label.setMinimumWidth(125)
             label.setStyleSheet("color:" + colors[index % len(colors)] + ";")
             row.addWidget(label)
-            frames = sorted(frame for frame, pose in self.keys.items() if joint in pose)
+            frames = {frame for frame, pose in self.keys.items() if joint in pose}
+            actor_keys = self.scene_actor_poses.get(str(self.active_scene), {})
+            frames.update(frame for frame, pose in actor_keys.items() if joint in pose)
+            frames = sorted(frames)
             if frames:
                 for frame in frames:
                     marker = QPushButton("◆ " + str(frame))
@@ -752,6 +770,7 @@ class Editor(QMainWindow):
             self.rig_joint.setCurrentText('head' if 'head' in actor.rig.bones else actor.rig.order[0])
             self.rig_joint.blockSignals(False)
             self.rig_note.setText('شخصية محمّلة: ' + str(len(actor.parts)) + ' طبقة / ' + str(len(actor.rig.bones)) + ' عظمة. أضف Keyframe لحفظ الحركة.')
+            self._refresh_actor_timeline_tracks()
             self.sync_rig_controls()
             self.stage.update()
             self._mark_dirty()
@@ -1386,11 +1405,13 @@ class Editor(QMainWindow):
                 self.rig_joint.addItems(list(self.stage.actor.rig.order))
                 self.rig_joint.blockSignals(False)
                 self.rig_note.setText('شخصية محمّلة: ' + str(len(self.stage.actor.parts)) + ' طبقة / ' + str(len(self.stage.actor.rig.bones)) + ' عظمة.')
+                self._refresh_actor_timeline_tracks()
             else:
                 self.rig_joint.blockSignals(True)
                 self.rig_joint.clear()
                 self.rig_joint.addItems(list(DEFAULT.keys()))
                 self.rig_joint.blockSignals(False)
+                self._refresh_actor_timeline_tracks()
             self.scene_poses = {str(scene): payload.get("pose", DEFAULT) for scene, payload in raw_scenes.items() if isinstance(payload, dict)}
             allowed_props = {"sofa", "chair", "table", "bed", "lamp", "plant", "tree", "door", "window", "rectangle", "ellipse", "text"}
             self.scene_objects = {}
