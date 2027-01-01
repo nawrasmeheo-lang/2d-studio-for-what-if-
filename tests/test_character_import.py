@@ -102,6 +102,34 @@ class CharacterImportTests(unittest.TestCase):
             for part in actor.parts[-4:]:
                 self.assertEqual(part.skin.vertices[0].weights, (("head", 1.0),))
 
+    def test_optional_hair_cloth_layers_create_secondary_bones_and_bindings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "package"
+            root.mkdir()
+            self.make_package(root)
+            manifest_path = root / "character_manifest.json"
+            manifest = json.loads(manifest_path.read_text())
+            for name in ("hair_back", "hair_side", "hoodie_strings", "coat_tail", "scarf_tail", "loose_accessory"):
+                image = Image.new("RGBA", (64, 96), (0, 0, 0, 0))
+                ImageDraw.Draw(image).polygon([(28, 15), (36, 15), (34, 55), (30, 55)], fill=(20, 80, 180, 255))
+                image.save(root / f"{name}.png")
+                manifest["files"][f"layer:{name}"] = f"{name}.png"
+            manifest_path.write_text(json.dumps(manifest))
+            output = import_character_package(root, Path(directory) / "actor" / "character.json")
+            data = json.loads(output.read_text())
+            names = {bone["name"] for bone in data["bones"]}
+            self.assertTrue({"hair_back_1", "hair_side_2", "hoodie_string_1", "coat_tail_2", "scarf_tail_1", "accessory_2"} <= names)
+            chains = data["secondary_motion"]["chain_bindings"]
+            self.assertEqual(len(chains), 6)
+            actor = load_character(output)
+            player = PerformancePlayer(actor, chain_bindings=tuple(
+                __import__("rig2d.secondary_rig", fromlist=["ChainBinding"]).ChainBinding(
+                    item["root"], tuple(item["bones"]), tuple(item["lengths"]),
+                    tuple(item["direction"]), item["frequency"], item["damping"]
+                ) for item in chains
+            ))
+            self.assertEqual(len(player.secondary_rig.chains), 6)
+
     def test_import_uses_ai_joint_landmarks_and_records_quality(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "package"
