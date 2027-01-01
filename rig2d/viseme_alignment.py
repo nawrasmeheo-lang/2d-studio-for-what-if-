@@ -82,11 +82,19 @@ _ARABIC_VOWEL_MARKS = {"َ":"AH","ً":"AH","ُ":"UW","ٌ":"UW","ِ":"IH","ٍ":"I
 _ARABIC_IGNORED_MARKS = set("ّْٰـ")
 
 def text_to_visemes(text: str) -> list[str]:
-    """Convert Arabic/English text to a sequence of the 43 mouth pose IDs."""
+    """Convert Arabic/English text to mouth-pose IDs.
+
+    Arabic tashkeel is retained as pronunciation guidance: short-vowel marks
+    add vowel poses and shadda lengthens the preceding consonant closure.
+    This remains a grapheme heuristic, not a phoneme dictionary.
+    """
+    import unicodedata
     if not isinstance(text, str):
         raise TypeError("dialogue text must be a string")
     result = []
-    value = text.casefold()
+    value = unicodedata.normalize("NFKC", text).casefold()
+    vowels = {"AA", "AE", "AH", "AO", "AW", "AY", "EH", "ER", "EY",
+              "IH", "IY", "OW", "OY", "UH", "UW"}
     i = 0
     while i < len(value):
         char = value[i]
@@ -97,6 +105,11 @@ def text_to_visemes(text: str) -> list[str]:
             continue
         if char in _ARABIC_VOWEL_MARKS:
             result.append(_ARABIC_VOWEL_MARKS[char])
+            i += 1
+            continue
+        if char == "ّ":
+            if result and result[-1] != "SIL" and result[-1] not in vowels:
+                result.append(result[-1])
             i += 1
             continue
         if char in _ARABIC_IGNORED_MARKS:
@@ -127,7 +140,6 @@ def text_to_visemes(text: str) -> list[str]:
     while result and result[-1] == "SIL":
         result.pop()
     return result or ["SIL"]
-
 def align_text_to_visemes(text: str, start: float, duration: float) -> list[dict]:
     """Distribute visemes across a synthesized utterance without manual timing.
 
