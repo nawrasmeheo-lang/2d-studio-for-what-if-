@@ -33,24 +33,55 @@ def speech_cues(path,fps=24,threshold=.08):
     levels=wav_envelope(path,fps)
     return [(i/fps,(i+1)/fps,v) for i,v in enumerate(levels) if v>threshold]
 
-def mix_audio(output,duration,dialogue=(),music=None):
-    """dialogue is a sequence of (WAV path, start seconds)."""
-    if duration<=0: raise ValueError("duration must be positive")
+def mix_audio(output,duration,dialogue=(),music=None,effects=(),music_volume=.16,duck_music=True):
+    """Mix dialogue, timed effects and optional looping music into one PCM WAV.
+
+    dialogue items are (WAV path, start seconds). Effects accept
+    (path, start) or (path, start, volume). Music is automatically ducked
+    under dialogue when duck_music is enabled.
+    """
+    if not math.isfinite(duration) or duration<=0: raise ValueError("duration must be positive")
+    if not math.isfinite(music_volume) or not 0<=music_volume<=2: raise ValueError("music_volume must be between 0 and 2")
+    dialogue=tuple(dialogue); effects=tuple(effects)
+    for item in dialogue:
+        if len(item)!=2 or not math.isfinite(float(item[1])) or item[1]<0: raise ValueError("dialogue items must be (path, non-negative start)")
+    normal_effects=[]
+    for item in effects:
+        if len(item) not in (2,3): raise ValueError("effects items must be (path, start[, volume])")
+        path,start=item[:2]; volume=float(item[2]) if len(item)==3 else 1.0
+        if not math.isfinite(float(start)) or start<0 or not math.isfinite(volume) or not 0<=volume<=4:
+            raise ValueError("invalid sound effect timing or volume")
+        normal_effects.append((path,float(start),volume))
     args=[executable("ffmpeg"),"-y","-f","lavfi","-i","anullsrc=r=44100:cl=stereo"]
-    for path,start in dialogue:
-        if start<0: raise ValueError("Negative start")
-        args.extend(["-i",str(path)])
+    for path,_ in dialogue: args.extend(["-i",str(path)])
+    for path,_,_ in normal_effects: args.extend(["-i",str(path)])
     if music: args.extend(["-stream_loop","-1","-i",str(music)])
-    filters=["[0:a]atrim=duration="+str(duration)+"[base]"]
-    labels=["[base]"]
+    filters=[f"[0:a]atrim=duration={duration}[base]"]
+    dialogue_labels=[]
     for i,(_,start) in enumerate(dialogue,1):
-        delay=round(start*1000)
-        filters.append(f"[{i}:a]aresample=44100,aformat=channel_layouts=stereo,adelay={delay}:all=1[d{i}]")
-        labels.append(f"[d{i}]")
+        filters.append(f"[{i}:a]aresample=44100,aformat=channel_layouts=stereo,adelay={round(start*1000)}:all=1,atrim=duration={duration}[d{i}]")
+        dialogue_labels.append(f"[d{i}]")
+    next_input=1+len(dialogue)
+    if dialogue_labels:
+        filters.append("".join(dialogue_labels)+f"amix=inputs={len(dialogue_labels)}:duration=longest:normalize=0,atrim=duration={duration}[dialogue]")
+    effect_labels=[]
+    for index,(path,start,volume) in enumerate(normal_effects):
+        input_index=next_input+index; label=f"e{index}"
+        filters.append(f"[{input_index}:a]aresample=44100,aformat=channel_layouts=stereo,volume={volume},adelay={round(start*1000)}:all=1,atrim=duration={duration}[{label}]")
+        effect_labels.append(f"[{label}]")
+    if effect_labels:
+        filters.append("".join(effect_labels)+f"amix=inputs={len(effect_labels)}:duration=longest:normalize=0,atrim=duration={duration}[effects]")
+    labels=["[base]"]
+    if dialogue_labels: labels.append("[dialogue]")
+    if effect_labels: labels.append("[effects]")
     if music:
-        i=len(dialogue)+1
-        filters.append(f"[{i}:a]aresample=44100,aformat=channel_layouts=stereo,volume=0.16[m]")
-        labels.append("[m]")
+        music_index=next_input+len(normal_effects)
+        filters.append(f"[{music_index}:a]aresample=44100,aformat=channel_layouts=stereo,volume={music_volume}[music]")
+        if dialogue_labels and duck_music:
+            filters.append("[music][dialogue]sidechaincompress=threshold=0.025:ratio=8:attack=20:release=350[ducked]")
+            labels.append("[ducked]")
+        else:
+            labels.append("[music]")
     filters.append("".join(labels)+f"amix=inputs={len(labels)}:duration=longest:normalize=0,alimiter=limit=0.95,atrim=duration={duration}[out]")
     args.extend(["-filter_complex",";".join(filters),"-map","[out]","-c:a","pcm_s16le",str(output)])
     run(args)
