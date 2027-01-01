@@ -506,15 +506,32 @@ class Editor(QMainWindow):
             ("Ctrl+S", self.save),
             ("Ctrl+Shift+S", lambda: self.save(save_as=True)),
             ("Ctrl+O", self.load),
-            ("K", self.key),
-            ("Space", self.play),
-            ("Delete", self.delete_selected_prop),
+            ("K", self._shortcut_keyframe),
+            ("Space", self._shortcut_play),
+            ("Delete", self._shortcut_delete),
         )
         self._shortcuts = []
         for sequence, callback in shortcuts:
             shortcut = QShortcut(QKeySequence(sequence), self)
             shortcut.activated.connect(callback)
             self._shortcuts.append(shortcut)
+
+    def _shortcut_is_editing_text(self):
+        from PySide6.QtWidgets import QApplication, QComboBox
+        focus = QApplication.focusWidget()
+        return isinstance(focus, (QLineEdit, QTextEdit, QComboBox))
+
+    def _shortcut_keyframe(self):
+        if not self._shortcut_is_editing_text():
+            self.key()
+
+    def _shortcut_play(self):
+        if not self._shortcut_is_editing_text():
+            self.play()
+
+    def _shortcut_delete(self):
+        if not self._shortcut_is_editing_text():
+            self.delete_selected_prop()
 
     def _confirm_discard_changes(self):
         if not self.is_dirty:
@@ -1245,11 +1262,7 @@ class Editor(QMainWindow):
         project_path = Path(path).expanduser().resolve()
         if project_path.suffix.lower() != ".whatif":
             project_path = project_path.with_suffix(".whatif")
-        self.scene_keys[str(self.active_scene)] = self.keys
-        self.scene_poses[str(self.active_scene)] = {k: list(v) for k, v in self.stage.pose.items()}
-        self.scene_objects[str(self.active_scene)] = [dict(obj) for obj in self.stage.objects]
-        self.scene_backgrounds[str(self.active_scene)] = self.stage.background
-        self.scene_background_images[str(self.active_scene)] = self.stage.background_image
+        self._store_active_scene()
         asset_dir = project_path.parent / (project_path.stem + "_assets")
 
         def package_asset(source):
@@ -1268,7 +1281,9 @@ class Editor(QMainWindow):
             return (Path(asset_dir.name) / filename).as_posix()
 
         try:
-            scene_ids = set(self.scene_keys) | set(self.scene_poses) | set(self.scene_objects) | set(self.scene_backgrounds) | set(self.scene_background_images)
+            scene_ids = (set(self.scene_keys) | set(self.scene_poses) | set(self.scene_objects) |
+                         set(self.scene_backgrounds) | set(self.scene_background_images) |
+                         set(self.scene_actor_poses))
             packed_scenes = {}
             for scene_id in sorted(scene_ids, key=lambda value: int(value)):
                 objects = [dict(obj) for obj in self.scene_objects.get(scene_id, [])]
