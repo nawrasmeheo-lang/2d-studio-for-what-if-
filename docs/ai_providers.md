@@ -60,3 +60,20 @@ events; provide a `mouth_talking` optional face layer for visible mouth
 switching. This is activity-based mouth cueing, not phoneme/viseme lip sync.
 OpenAI receives natural-delivery instructions; Gemini currently uses its
 prebuilt voice selection without equivalent per-line style instructions.
+
+## AI asset pipeline validation
+
+The character/world generator uses a prompt-bound, provider-bound and model-bound
+asset cache. Image output is written to a temporary PNG, decoded with Pillow,
+checked for minimum dimensions and visible pixels, and only then atomically
+promoted. Character body-part layers must have an actual transparent background
+and non-empty visible content. Provider and invalid-image failures are retried
+up to three times. The generated world package includes
+`asset_quality_report.json` and per-image `.asset.json` metadata with
+SHA-256 fingerprints; no credentials are included.
+
+A passing technical report does not establish semantic image correctness,
+cross-view character identity, anatomical joint alignment, or final shot
+composition. Those still require visual review. Automated tests mock provider
+responses and therefore do not incur image-generation charges. Live-provider
+verification must be run separately with local credentials.
