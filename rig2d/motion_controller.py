@@ -23,6 +23,7 @@ class MotionEvent:
     travel: float = 0.
     fade_in: float = 0.12
     fade_out: float = 0.12
+    fade_curve: str = "smootherstep"
 
     def __post_init__(self):
         if not all(isfinite(x) for x in (self.start, self.end, self.strength, self.travel,
@@ -31,6 +32,11 @@ class MotionEvent:
         if (self.start < 0 or self.end <= self.start or not 0 <= self.strength <= 1
                 or self.fade_in < 0 or self.fade_out < 0):
             raise ValueError("invalid event")
+        from .easing import apply_easing
+        try:
+            apply_easing(0.5, self.fade_curve)
+        except ValueError:
+            raise ValueError("invalid fade curve") from None
         if self.name not in MOTION_NAMES:
             raise ValueError("unknown motion " + str(self.name))
         if self.travel and self.name not in ("walk", "run"):
@@ -45,12 +51,14 @@ class MotionEvent:
         if not self.start <= t < self.end:
             return 0.
         fade_in = 1. if self.fade_in == 0 else apply_easing(
-            (t - self.start) / self.fade_in, "smoothstep"
+            (t - self.start) / self.fade_in, self.fade_curve
         )
         fade_out = 1. if self.fade_out == 0 else apply_easing(
-            (self.end - t) / self.fade_out, "smoothstep"
+            (self.end - t) / self.fade_out, self.fade_curve
         )
-        return self.strength * min(fade_in, fade_out)
+        # Multiplication keeps the overlap region smooth. A hard minimum has
+        # a visible slope corner where attack and release envelopes cross.
+        return self.strength * fade_in * fade_out
 
 
 class MotionController:
@@ -148,7 +156,11 @@ class MotionController:
             channels[event.name] = max(channels.get(event.name, 0.), event.weight(t))
 
         walk, run, jump = (channels.get(n, 0.) for n in ("walk", "run", "jump"))
-        phase = 2*pi*t*(1.5+1.2*run)
+        active_locomotion_starts = [event.start for event in events
+                                    if event.name in ("walk", "run")
+                                    and event.weight(t) > 0.]
+        locomotion_origin = max(active_locomotion_starts, default=0.)
+        phase = 2*pi*(t-locomotion_origin)*(1.5+1.2*run)
         speed = walk + 2*run
 
         def rotate(name, delta):
@@ -162,17 +174,41 @@ class MotionController:
                 pose[name] = Transform(p.x+dx, p.y+dy, p.rotation+rotation,
                                        p.sx*sx, p.sy*sy)
 
-        # Locomotion with opposing arm/leg swings and knee lift.
+        # Locomotion: alternating hip drive, knee lift, ankle roll and
+        # counter-swinging arms. A second harmonic adds a soft vertical bounce.
+        stride_wave = sin(phase)
         for side, sign in (("left", 1), ("right", -1)):
-            swing = sin(phase)*sign*speed
+            swing = stride_wave*sign*speed
+            knee_lift = max(0., -swing)
+            toe_off = max(0., swing)
             rotate(side+"_upper_leg", swing*.45)
-            rotate(side+"_lower_leg", max(0., -swing)*.7)
+            rotate(side+"_lower_leg", knee_lift*.7 + toe_off*.08)
+            rotate(side+"_foot", -swing*.16 + toe_off*.07)
             rotate(side+"_upper_arm", -swing*.35)
-            rotate(side+"_lower_arm", max(0., swing)*.25)
+            rotate(side+"_lower_arm", max(0., swing)*.25 + knee_lift*.05)
             rotate(side+"_upper_leg", jump*sign*.35)
             rotate(side+"_lower_leg", jump*.65)
+        # Keep the head calmer than the pelvis so the character does not bob
+        # as a rigid block while moving.
+        rotate("head", -abs(stride_wave)*speed*.018)
+
 
         attack = channels.get("attack", 0.)
+        # Give attacks a readable three-part performance: anticipation, strike,
+        # and follow-through. The event envelope still controls overall strength.
+        attack_windup = attack_strike = attack_follow = 0.
+        for event in events:
+            if event.name != "attack":
+                continue
+            u = max(0., min(1., (t - event.start) / (event.end - event.start)))
+            weight = event.weight(t)
+            windup = 1. - apply_easing(min(1., u / .32), "smootherstep")
+            strike = apply_easing(min(1., u / .32), "smootherstep") * (
+                1. - apply_easing(max(0., (u - .32) / .38), "smootherstep"))
+            follow = apply_easing(max(0., (u - .58) / .42), "smootherstep")
+            attack_windup = max(attack_windup, weight * windup)
+            attack_strike = max(attack_strike, weight * strike)
+            attack_follow = max(attack_follow, weight * follow)
         hurt = channels.get("hurt", 0.)
         fall = channels.get("fall", 0.)
         get_up = channels.get("get_up", 0.)
@@ -191,15 +227,19 @@ class MotionController:
         # Strong readable silhouette beats based on the reference action sheet.
         # Anticipation, recoil and follow-through keep the full silhouette readable.
         rotate("torso", run*.12 + jump*.08 - sneak*.18 + sit*.55
-               + dodge*.28 - fall*.5 + get_up*-.42 + land*-.12)
+               + dodge*.28 - fall*.5 + get_up*-.42 + land*-.12
+               + attack_windup*.12 - attack_strike*.08 + attack_follow*.06)
         rotate("head", look*(.28 + .06*sin(t*3.7)) + hurt*-.22 + cry*.18
                + jump*-.08 + land*.1)
         rotate("left_upper_arm", block*-.95 + celebrate*-.75 + cry*.65
                + jump*-.72 + land*.32 + get_up*.95 + fall*.4)
-        rotate("right_upper_arm", attack*-1.45 + block*.95 + point*-1.05
+        rotate("right_upper_arm", attack*-1.45 + attack_windup*.32
+               + attack_follow*-.16 + block*.95 + point*-1.05
                + wave*(.9 + .25*sin(t*10)) + celebrate*.85
                + jump*.72 + land*-.32 + get_up*-.95 + fall*-.4)
-        rotate("right_lower_arm", attack*-.7 + block*-.45 + point*.25 + wave*.45
+        rotate("right_lower_arm", attack*-.7 - attack_windup*.22
+               + attack_strike*-.12 + attack_follow*.18
+               + block*-.45 + point*.25 + wave*.45
                + jump*-.35 + land*.2 + get_up*-.65 + hurt*.5)
         rotate("left_lower_arm", block*.65 + celebrate*-.35 + cry*.35
                + jump*.35 + land*-.2 + get_up*.65 + hurt*-.5)
@@ -215,10 +255,14 @@ class MotionController:
               dx=travel + dodge*(-18.) + hurt*(-5.),
               dy=-abs(sin(phase))*speed*2 - jump*18 + fall*20 + sit*10
                  - get_up*14 - land*7,
-              rotation=fall*1.05 + dodge*.12 - hurt*.16,
+              rotation=fall*1.05 + dodge*.12 - hurt*.16
+                       + stride_wave*speed*.018,
               sy=1. - land*.12 - jump*.035 + get_up*.025)
-        shift("torso", dx=attack*5 - hurt*4, dy=attack*-2 + hurt*5,
-              rotation=attack*.24 + hurt*-.32 + block*.1)
+        # Pelvis/torso counterbalance shifts weight over the supporting leg.
+        # The lateral sway is deliberately small to preserve a clean silhouette.
+        shift("torso", dx=sin(phase)*speed*1.5 + attack*5 - hurt*4,
+              dy=attack*-2 + hurt*5,
+              rotation=cos(phase)*speed*.035 + attack*.24 + hurt*-.32 + block*.1)
         shift("head", dy=talk*(1.2*sin(t*13)) + cry*2)
 
         pose = breathing(pose, t, amplitude=.015*(1-max(walk, run, jump, fall, attack)))

@@ -1,5 +1,5 @@
 """Reusable deterministic easing curves for character and camera animation."""
-from math import isfinite
+from math import cos, isfinite, pi
 
 
 _EASING = {
@@ -8,6 +8,10 @@ _EASING = {
     "smootherstep": lambda t: t * t * t * (t * (t * 6.0 - 15.0) + 10.0),
     "ease_in": lambda t: t * t,
     "ease_out": lambda t: 1.0 - (1.0 - t) * (1.0 - t),
+    "ease_in_cubic": lambda t: t ** 3,
+    "ease_out_cubic": lambda t: 1.0 - (1.0 - t) ** 3,
+    "ease_in_out_cubic": lambda t: 4.0 * t ** 3 if t < 0.5 else 1.0 - ((-2.0 * t + 2.0) ** 3) / 2.0,
+    "sine": lambda t: 0.5 - 0.5 * cos(pi * t),
     "ease_in_out": lambda t: 2.0 * t * t if t < 0.5 else 1.0 - ((-2.0 * t + 2.0) ** 2) / 2.0,
 }
 

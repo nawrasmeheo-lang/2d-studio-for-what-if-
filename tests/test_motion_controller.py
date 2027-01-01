@@ -67,6 +67,79 @@ class ReferenceMotionTests(unittest.TestCase):
         self.assertLess(event.weight(2.98), event.weight(2.7))
         self.assertAlmostEqual(event.weight(2.), 1., places=7)
 
+    def test_locomotion_phase_is_relative_to_event_start(self):
+        first = MotionEvent(0, 1, "walk", fade_in=.01, fade_out=.01)
+        delayed = MotionEvent(.5, 1.5, "walk", fade_in=.01, fade_out=.01)
+        a = self.controller.sample(.3, (first,))
+        b = self.controller.sample(.8, (delayed,))
+        self.assertAlmostEqual(a["left_upper_leg"].rotation,
+                               b["left_upper_leg"].rotation, places=10)
+        self.assertAlmostEqual(a["torso"].rotation, b["torso"].rotation, places=10)
+        self.assertAlmostEqual(a["torso"].x, b["torso"].x, places=10)
+
+    def test_gait_adds_opposed_ankle_roll_and_head_stabilization(self):
+        event = MotionEvent(0, 2, "walk", fade_in=.01, fade_out=.01)
+        pose = self.controller.sample(1 / 6, (event,))
+        self.assertLess(pose["left_foot"].rotation, 0.)
+        self.assertGreater(pose["right_foot"].rotation, 0.)
+        self.assertNotEqual(pose["root"].rotation, 0.)
+        self.assertNotEqual(pose["head"].rotation, 0.)
+
+    def test_locomotion_moves_torso_weight_between_support_sides(self):
+        event = MotionEvent(0, 2, "walk", fade_in=.01, fade_out=.01)
+        left_shift = self.controller.sample(1 / 6, (event,))["torso"].x
+        right_shift = self.controller.sample(.5, (event,))["torso"].x
+        self.assertGreater(left_shift, 0.)
+        self.assertLess(right_shift, 0.)
+
+    def test_attack_has_anticipation_strike_and_follow_through(self):
+        event = MotionEvent(0, 1, "attack", fade_in=.02, fade_out=.02)
+        windup = self.controller.sample(.12, (event,))
+        strike = self.controller.sample(.48, (event,))
+        follow = self.controller.sample(.88, (event,))
+        self.assertGreater(windup["torso"].rotation, strike["torso"].rotation)
+        self.assertGreater(follow["torso"].rotation, strike["torso"].rotation)
+        self.assertNotEqual(windup["right_upper_arm"].rotation,
+                            strike["right_upper_arm"].rotation)
+        self.assertNotEqual(follow["right_lower_arm"].rotation,
+                            strike["right_lower_arm"].rotation)
+
+    def test_motion_fade_curves_are_configurable(self):
+        smooth = MotionEvent(0, 2, "talk", fade_in=.5, fade_out=.5,
+                             fade_curve="smoothstep")
+        smoother = MotionEvent(0, 2, "talk", fade_in=.5, fade_out=.5,
+                               fade_curve="smootherstep")
+        self.assertLess(smoother.weight(.125), smooth.weight(.125))
+        self.assertGreater(smoother.weight(.375), smooth.weight(.375))
+        self.assertEqual(smoother.weight(0), 0.0)
+        self.assertEqual(smoother.weight(2), 0.0)
+        self.assertAlmostEqual(smoother.weight(.5), 1.0)
+
+    def test_overlapping_fades_have_a_smooth_symmetric_peak(self):
+        event = MotionEvent(0, 1, "attack", fade_in=.8, fade_out=.8)
+        center = event.weight(.5)
+        left = event.weight(.49)
+        right = event.weight(.51)
+        self.assertGreater(center, left)
+        self.assertGreater(center, right)
+        self.assertAlmostEqual(left, right, places=10)
+        slope_left = (center - event.weight(.499)) / .001
+        slope_right = (event.weight(.501) - center) / .001
+        self.assertAlmostEqual(slope_left, -slope_right, delta=.02)
+
+    def test_easing_presets_are_bounded_and_monotonic(self):
+        from rig2d.easing import apply_easing
+        for curve in ("ease_in_cubic", "ease_out_cubic", "ease_in_out_cubic", "sine"):
+            samples = [apply_easing(i / 100, curve) for i in range(101)]
+            self.assertEqual(samples[0], 0.0)
+            self.assertEqual(samples[-1], 1.0)
+            self.assertTrue(all(0.0 <= value <= 1.0 for value in samples))
+            self.assertEqual(samples, sorted(samples))
+
+    def test_invalid_fade_curve_is_rejected(self):
+        with self.assertRaises(ValueError):
+            MotionEvent(0, 1, "talk", fade_curve="springy-mystery")
+
     def test_invalid_motion_and_non_locomotion_travel_rejected(self):
         with self.assertRaises(ValueError):
             MotionEvent(0, 1, "teleport")

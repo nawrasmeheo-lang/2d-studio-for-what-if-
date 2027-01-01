@@ -103,6 +103,10 @@ character roster; it writes portable scene manifests beside the world package
 and keeps character identity fingerprints in each scene. The resulting scenes
 can be rendered individually with `produce_scene.py`.
 
+The timed lip-sync layer in `rig2d.lip_sync` blends overlapping viseme cues with smooth coarticulation and returns to a neutral mouth shape during silence. It includes AI/E/O/U, FV, MBP, L, WQ and TH shape families, optional jaw/roundness channels, intensity control and strict cue validation. Supply time-aligned `VisemeCue(start, end, label)` values from the speech alignment stage, then apply `lip_sync_pose(pose, time, cues)` after body and expression sampling. This layer consumes alignment; it does not pretend that grapheme labels are phoneme-level forced alignment.
+
+The facial acting module adds deterministic expression, gaze and blink layers. It supports neutral, happy, sad, angry, surprised, fear, disgust, talk and smirk presets, with intensity blending, clamped eye targets, scheduled smooth blinks and subtle idle mouth motion. Facial channels are optional (`left_eye`, `right_eye`, `left_brow`, `right_brow`, `mouth`, `jaw`), so existing 15-bone characters remain compatible; add those bones to a rig to use the layer. Apply it after body-pose sampling with `rig2d.facial_pose(pose, time, expression=..., gaze=..., blink_times=...)`.
+
 The procedural controller now supports idle, walk, run, jump, attack, hurt,
 fall, get-up, dodge, block, sit, talk, point, celebrate, cry, sneak, land,
 wave, and look-around events. It uses the existing 15-bone rig, timed event
