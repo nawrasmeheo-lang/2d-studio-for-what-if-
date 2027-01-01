@@ -301,3 +301,13 @@ Animation now supports per-event fade-in/fade-out envelopes and optional
 per-actor secondary chains (hair, cloth and accessories) through scene
 manifests. These chains require matching bones in the imported character rig.
 See `docs/unified_scene_production.md` for the manifest contract.
+
+
+## Dialogue audio and cinematic mix
+
+- Dialogue synthesis uses each character's locked TTS provider and voice profile. The generated WAV duration is measured before timing is written back to the scene manifest.
+- Dialogue, expression cues and viseme cue timestamps share the absolute scene timeline, including the shot offset.
+- MP4 export accepts timed sound effects as `(path, start_seconds)` or `(path, start_seconds, volume)` entries.
+- Optional looping music has a configurable gain and is automatically ducked under dialogue using FFmpeg sidechain compression.
+- This mixer combines dialogue, effects and music into the existing MP4 export path; sound-effect source assets must currently be supplied as audio files.
+- The text-to-viseme aligner currently estimates mouth-shape timing from text and measured speech duration. Full 43-shape visual phoneme deformation still requires runtime renderer integration and visual validation.
