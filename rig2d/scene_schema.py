@@ -5,6 +5,7 @@ from .environment import Environment
 from .motion_controller import MotionEvent
 from .face_animation import ExpressionEvent
 from .secondary_rig import ChainBinding
+from .viseme_alignment import VISEME_SHAPES
 
 def point(value):
     if len(value)!=2 or not all(isfinite(v) for v in value):
@@ -39,6 +40,8 @@ class Actor:
         for cue in self.phonemes:
             if not isinstance(cue, dict) or not isinstance(cue.get("shape"), str):
                 raise TypeError("actor phonemes must contain viseme cue objects")
+            if cue["shape"] not in VISEME_SHAPES:
+                raise ValueError("unknown viseme shape: " + cue["shape"])
             if (not isfinite(cue.get("start", -1)) or not isfinite(cue.get("end", -1))
                     or cue["start"] < 0 or cue["end"] <= cue["start"]):
                 raise ValueError("invalid actor viseme timing")
