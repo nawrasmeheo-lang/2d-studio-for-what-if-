@@ -158,7 +158,7 @@ python -m pip install -r requirements.txt pytest
 python -m pytest -q
 ```
 
-The full suite and a representative rendered scene must pass visual inspection before calling the application production-ready. Audio generation creates narration files but does not yet automatically align them to dialogue events or mix them into the final episode. Automatic EXE packaging remains paused.
+The full suite and a representative rendered scene must pass visual inspection before calling the application production-ready. Dialogue synthesis, approximate per-character viseme playback, procedural music and timed action effects are now wired into the story export path; acoustic phoneme alignment and visual mouth calibration still need production QA. Automatic EXE packaging remains paused.
 
 
 ## Offline animation and local bone controls
