@@ -87,6 +87,32 @@ does it automatically compose all generated environment manifests into the
 final episode export. The generated roster and environment paths are saved in
 `world_manifest.json` for the next integration stage.
 
+## Automatic directing and advanced 2D motion (third production stage)
+
+After character/world generation, run the new world-package bridge:
+
+```bash
+python -m rig2d.world_director output/world/world_manifest.json
+```
+
+Or use **AI: Direct + animate from world package** in the desktop AI panel.
+The bridge reads the saved story plan, generated environments, and locked
+character roster; it writes portable scene manifests beside the world package
+and keeps character identity fingerprints in each scene. The resulting scenes
+can be rendered individually with `produce_scene.py`.
+
+The procedural controller now supports idle, walk, run, jump, attack, hurt,
+fall, get-up, dodge, block, sit, talk, point, celebrate, cry, sneak, land,
+wave, and look-around events. It uses the existing 15-bone rig, timed event
+weights, smooth action envelopes, foot-contact handling, and secondary spring
+motion. Camera framing uses the shot type and story mood to choose an opening
+scale and a gradual push-in.
+
+This stage creates scene manifests; it does not by itself render a final
+feature-length MP4. Review the generated character layers and motion in actual
+renders before production use. Procedural action silhouettes are a first
+pass, not hand-authored animation or guaranteed physically correct movement.
+
 ## AI character creation and rigging
 
 Create a character brief and run:
