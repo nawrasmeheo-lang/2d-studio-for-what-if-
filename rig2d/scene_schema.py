@@ -22,6 +22,7 @@ class Actor:
     face_events: tuple = ()
     chain_bindings: tuple = ()
     position: tuple | None = None
+    phonemes: tuple = ()
     def __post_init__(self):
         if not all(isinstance(v,str) and v for v in (self.id,self.asset,self.anchor)):
             raise ValueError("actor id, asset and anchor required")
@@ -35,6 +36,12 @@ class Actor:
             raise TypeError("actor face_events must contain ExpressionEvent objects")
         if not all(isinstance(binding,ChainBinding) for binding in self.chain_bindings):
             raise TypeError("actor chain_bindings must contain ChainBinding objects")
+        for cue in self.phonemes:
+            if not isinstance(cue, dict) or not isinstance(cue.get("shape"), str):
+                raise TypeError("actor phonemes must contain viseme cue objects")
+            if (not isfinite(cue.get("start", -1)) or not isfinite(cue.get("end", -1))
+                    or cue["start"] < 0 or cue["end"] <= cue["start"]):
+                raise ValueError("invalid actor viseme timing")
 
 @dataclass(frozen=True)
 class CameraKey:
@@ -67,3 +74,5 @@ class Scene:
                 raise ValueError("actor motion event outside scene duration")
             if any(event.end > self.duration for event in actor.face_events):
                 raise ValueError("actor face event outside scene duration")
+            if any(cue["end"] > self.duration for cue in actor.phonemes):
+                raise ValueError("actor viseme outside scene duration")
