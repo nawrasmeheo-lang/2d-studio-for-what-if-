@@ -15,7 +15,7 @@ import pytest
 
 pytest.importorskip("PySide6", reason="desktop UI tests require PySide6")
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox, QPushButton
 
@@ -140,7 +140,7 @@ class StudioUiEndToEndTests(unittest.TestCase):
 
         pivot = stage.actor_bone_screen_position("head")
         start = pivot.toPoint()
-        target = start + __import__("PySide6.QtCore", fromlist=["QPoint"]).QPoint(30, 12)
+        target = start + QPoint(30, 12)
         QTest.mousePress(stage, Qt.MouseButton.LeftButton, pos=start)
         QTest.mouseMove(stage, target, 100)
         QTest.mouseRelease(stage, Qt.MouseButton.LeftButton, pos=target)
