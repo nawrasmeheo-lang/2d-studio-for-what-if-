@@ -35,6 +35,7 @@ class Stage(QWidget):
         self.objects = []
         self.tool = 'select'
         self.drag = None
+        self.drag_actor = False
         self.object_drag = None
         self.selected_prop = -1
         self.background = '#263448'
@@ -146,13 +147,58 @@ class Stage(QWidget):
                 else: p.drawLine(a, b)
                 p.setPen(Qt.PenStyle.NoPen); p.setBrush(QColor('#55c8ff')); p.drawEllipse(a, 5, 5); p.setPen(QPen(QColor('#e9ba78'), 9))
     
+    def _actor_canvas_mapping(self):
+        source_width, source_height = self.actor.parts[0].texture.size
+        target_width = max(1, int(self.width() * 0.62))
+        target_height = max(1, int(self.height() * 0.88))
+        scale = min(target_width / source_width, target_height / source_height)
+        draw_width = max(1, round(source_width * scale))
+        draw_height = max(1, round(source_height * scale))
+        offset = QPointF((self.width() - draw_width) / 2, (self.height() - draw_height) / 2)
+        return draw_width / source_width, draw_height / source_height, offset
+
+    def _actor_world_transforms(self):
+        from rig2d.core import Transform
+        transforms = {}
+        for name, bone in self.actor.rig.bones.items():
+            delta = self.actor_pose.get(name, [0, 0, 0])
+            transforms[name] = Transform(
+                bone.rest.x + delta[0], bone.rest.y + delta[1],
+                bone.rest.rotation + math.radians(delta[2]),
+                bone.rest.sx, bone.rest.sy,
+            )
+        return self.actor.rig.world(transforms)
+
+    def actor_bone_screen_position(self, name, world=None):
+        from rig2d.core import apply
+        world = world if world is not None else self._actor_world_transforms()
+        scale_x, scale_y, offset = self._actor_canvas_mapping()
+        x, y = apply(world[name], (0, 0))
+        return QPointF(offset.x() + x * scale_x, offset.y() + y * scale_y)
+
     def mousePressEvent(self, event):
         pos = event.position()
         if self.tool == 'rig':
-            for key in self.pose:
-                if (self.origin(key) - pos).manhattanLength() < 24:
-                    self.drag = key
+            self.drag_actor = False
+            if self.actor is not None and self.actor.parts:
+                world = self._actor_world_transforms()
+                nearest = None
+                nearest_distance = 24.0
+                for key in self.actor.rig.order:
+                    pivot = self.actor_bone_screen_position(key, world)
+                    distance = (pivot - pos).manhattanLength()
+                    if distance < nearest_distance:
+                        nearest, nearest_distance = key, distance
+                if nearest is not None:
+                    self.drag = nearest
+                    self.drag_actor = True
                     return
+            else:
+                for key in self.pose:
+                    if (self.origin(key) - pos).manhattanLength() < 24:
+                        self.drag = key
+                        return
+            self.drag = None
             return
         for index in range(len(self.objects) - 1, -1, -1):
             obj = self.objects[index]
@@ -174,6 +220,20 @@ class Stage(QWidget):
             obj['x'], obj['y'] = pos.x(), pos.y()
             self.update()
             self.scene_changed.emit()
+        elif self.drag and self.drag_actor and self.actor is not None:
+            world = self._actor_world_transforms()
+            pivot = self.actor_bone_screen_position(self.drag, world)
+            delta = event.position() - pivot
+            if delta.manhattanLength() < 3:
+                return
+            parent = self.actor.rig.bones[self.drag].parent
+            parent_angle = math.atan2(world[parent][3], world[parent][0]) if parent else 0.0
+            rest_angle = self.actor.rig.bones[self.drag].rest.rotation
+            self.actor_pose.setdefault(self.drag, [0, 0, 0])[2] = math.degrees(
+                math.atan2(delta.y(), delta.x()) - parent_angle - rest_angle
+            )
+            self.update()
+            self.pose_changed.emit()
         elif self.drag:
             delta = event.position() - self.origin(self.drag)
             self.pose[self.drag][2] = math.degrees(math.atan2(delta.x(), delta.y()))
@@ -182,6 +242,7 @@ class Stage(QWidget):
 
     def mouseReleaseEvent(self, event):
         self.drag = None
+        self.drag_actor = False
         self.object_drag = None
 
 class Editor(QMainWindow):
@@ -401,7 +462,7 @@ class Editor(QMainWindow):
         self.scene_objects[scene_id] = [dict(obj) for obj in self.stage.objects]
         self.scene_backgrounds[scene_id] = self.stage.background
         self.scene_background_images[scene_id] = self.stage.background_image
-        if self.stage.actor is not None:
+        if self.stage.actor is not None and self.stage.actor_pose:
             self.scene_actor_poses.setdefault(scene_id, {})[self.slider.value()] = {
                 k: list(v) for k, v in self.stage.actor_pose.items()
             }
@@ -563,7 +624,7 @@ class Editor(QMainWindow):
 
     def show_settings(self):
         QMessageBox.information(self, "Workspace settings",
-            "Canvas: 1920 × 1080\\nFrame rate: 24 FPS\\nAI providers: OpenAI / Gemini\\nAPI keys are read from environment variables.")
+            "Canvas: 1920 × 1080\nFrame rate: 24 FPS\nAI providers: OpenAI / Gemini\nAPI keys are read from environment variables.")
 
     def change_scene(self, index):
         if not 0 <= index < len(self.scene_catalog.names):
@@ -627,12 +688,16 @@ class Editor(QMainWindow):
             self.track_list.addWidget(row_widget)
     def delete_key(self):
         frame = self.slider.value()
-        if frame not in self.keys:
+        actor_keys = self.scene_actor_poses.get(str(self.active_scene), {})
+        has_pose_key = frame in self.keys
+        has_actor_key = frame in actor_keys
+        if not has_pose_key and not has_actor_key:
             self.statusBar().showMessage("No keyframe at the current frame", 2500)
             return
-        del self.keys[frame]
-        actor_keys = self.scene_actor_poses.get(str(self.active_scene), {})
-        actor_keys.pop(frame, None)
+        if has_pose_key:
+            del self.keys[frame]
+        if has_actor_key:
+            del actor_keys[frame]
         self.scene_keys[str(self.active_scene)] = self.keys
         self._refresh_timeline_tracks()
         self.seek(frame)
@@ -999,7 +1064,7 @@ class Editor(QMainWindow):
         native = "Native Direct2D/D3D11 available" if backend.get("hardware_available") else "CPU fallback active"
         detail = backend.get("detail", "")
         self.render_backend_status.setText(
-            f"{native} · Scene playback/export: {backend.get('scene_frame_path', 'python-cpu')}\\n{detail}"
+            f"{native} · Scene playback/export: {backend.get('scene_frame_path', 'python-cpu')}\n{detail}"
         )
 
     def test_specialized_renderer(self):
@@ -1098,6 +1163,7 @@ class Editor(QMainWindow):
             schema_path.write_text(
                 json.dumps(rig_reference_schema(), ensure_ascii=False, indent=2),
                 encoding="utf-8")
+            visual_path.write_text(build_visual_style_reference(), encoding="utf-8")
             return json.dumps({
                 "prompt": str(prompt_path),
                 "schema": str(schema_path),
@@ -1333,7 +1399,12 @@ class Editor(QMainWindow):
                 "frame_count": self.frame_count, "active_scene": self.active_scene,
                 "pose": self.stage.pose, "scenes": packed_scenes,
             }
-            project_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+            temporary_project = project_path.with_name(project_path.name + ".tmp")
+            try:
+                temporary_project.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+                temporary_project.replace(project_path)
+            finally:
+                temporary_project.unlink(missing_ok=True)
             self.project_path = str(project_path)
             self.is_dirty = False
             self._update_window_title()
@@ -1357,9 +1428,98 @@ class Editor(QMainWindow):
             for joint, values in pose.items():
                 if not isinstance(values, list) or len(values) != 3 or not all(isinstance(v, (int, float)) for v in values): raise ValueError("Invalid pose values: " + joint)
             scenes = {}
+            saved_fps = data.get("fps", self.fps)
+            saved_frame_count = data.get("frame_count", self.frame_count)
+            if type(saved_fps) is not int or not 1 <= saved_fps <= 120:
+                raise ValueError("Invalid project frame rate")
+            if type(saved_frame_count) is not int or not 1 <= saved_frame_count <= 10000:
+                raise ValueError("Invalid project frame count")
             raw_scenes = data.get("scenes", {})
             if not isinstance(raw_scenes, dict): raise ValueError("Invalid scene data")
+            # Validate all scene payloads before changing the live editor.
+            project_root = Path(path).resolve().parent
             saved_names = data.get("scene_names")
+            if saved_names is not None and (not isinstance(saved_names, list) or not saved_names or any(not isinstance(name, str) or not name.strip() for name in saved_names)):
+                raise ValueError("Invalid scene names")
+            allowed_props = {"sofa", "chair", "table", "bed", "lamp", "plant", "tree", "door", "window", "rectangle", "ellipse", "text", "image"}
+            for scene_id, payload in raw_scenes.items():
+                if not isinstance(scene_id, str) or not scene_id.isdigit() or not isinstance(payload, dict):
+                    raise ValueError("Invalid scene entry")
+                raw_keys = payload.get("keys", {})
+                if not isinstance(raw_keys, dict): raise ValueError("Invalid keyframes")
+                for frame, frame_pose in raw_keys.items():
+                    try: number = int(frame)
+                    except (TypeError, ValueError): raise ValueError("Invalid keyframe index: " + str(frame))
+                    if number < 0 or number > 10000 or not isinstance(frame_pose, dict) or set(frame_pose) != set(DEFAULT):
+                        raise ValueError("Invalid keyframe: " + str(frame))
+                    for joint, values in frame_pose.items():
+                        if not isinstance(values, list) or len(values) != 3 or not all(isinstance(v, (int, float)) and math.isfinite(v) for v in values):
+                            raise ValueError("Invalid keyframe pose: " + joint)
+                scene_pose = payload.get("pose", DEFAULT)
+                if not isinstance(scene_pose, dict) or set(scene_pose) != set(DEFAULT): raise ValueError("Invalid scene pose")
+                for joint, values in scene_pose.items():
+                    if not isinstance(values, list) or len(values) != 3 or not all(isinstance(v, (int, float)) and math.isfinite(v) for v in values):
+                        raise ValueError("Invalid scene pose: " + joint)
+                actor_keys = payload.get("actor_keys", {})
+                if not isinstance(actor_keys, dict): raise ValueError("Invalid actor keyframes")
+                for frame, frame_pose in actor_keys.items():
+                    try: number = int(frame)
+                    except (TypeError, ValueError): raise ValueError("Invalid actor keyframe index: " + str(frame))
+                    if number < 0 or number > 10000 or not isinstance(frame_pose, dict): raise ValueError("Invalid actor keyframe: " + str(frame))
+                    for joint, values in frame_pose.items():
+                        if not isinstance(joint, str) or not isinstance(values, list) or len(values) != 3 or not all(isinstance(v, (int, float)) and math.isfinite(v) for v in values):
+                            raise ValueError("Invalid actor keyframe pose: " + str(joint))
+                props = payload.get("objects", [])
+                if not isinstance(props, list):
+                    raise ValueError("Invalid scene furniture data")
+                for obj in props:
+                    if (not isinstance(obj, dict) or obj.get("kind") not in allowed_props
+                            or not all(isinstance(obj.get(key), (int, float))
+                                       and math.isfinite(obj[key]) for key in ("x", "y"))):
+                        raise ValueError("Invalid scene furniture data")
+                    scale = obj.get("scale", 1.0)
+                    rotation = obj.get("rotation", 0.0)
+                    if (not isinstance(scale, (int, float)) or not math.isfinite(scale)
+                            or scale <= 0 or not isinstance(rotation, (int, float))
+                            or not math.isfinite(rotation)):
+                        raise ValueError("Invalid object transform")
+                    if obj.get("kind") == "image" and not isinstance(obj.get("path"), str):
+                        raise ValueError("Invalid scene image path")
+                    if obj.get("kind") == "text" and not isinstance(obj.get("text", ""), str):
+                        raise ValueError("Invalid text object")
+                    if "color" in obj and (not isinstance(obj["color"], str) or not QColor(obj["color"]).isValid()):
+                        raise ValueError("Invalid object color")
+                background = payload.get("background", "#263448")
+                if not isinstance(background, str) or not QColor(background).isValid():
+                    raise ValueError("Invalid scene background color")
+                image_paths = [obj.get("path", "") for obj in props if obj.get("kind") == "image"]
+                image_paths.append(payload.get("background_image", ""))
+                for image_path in image_paths:
+                    if image_path:
+                        if not isinstance(image_path, str): raise ValueError("Invalid scene image path")
+                        candidate = Path(image_path)
+                        resolved_image = candidate.resolve() if candidate.is_absolute() else (project_root / candidate).resolve()
+                        if not candidate.is_absolute() and not resolved_image.is_relative_to(project_root):
+                            raise ValueError("Scene image path escapes the project folder")
+                        if not resolved_image.is_file():
+                            raise FileNotFoundError("Missing scene image: " + str(resolved_image))
+            character_asset = data.get("character_asset", "")
+            if not isinstance(character_asset, str): raise ValueError("Invalid character asset path")
+            candidate_actor = None
+            if character_asset:
+                character_path = Path(character_asset)
+                if not character_path.is_absolute():
+                    character_path = (project_root / character_path).resolve()
+                    if not character_path.is_relative_to(project_root): raise ValueError("Character asset path escapes the project folder")
+                if not character_path.is_file(): raise FileNotFoundError("Missing rigged character file: " + str(character_path))
+                from rig2d.character import load_character
+                candidate_actor = load_character(character_path)
+                if not candidate_actor.parts: raise ValueError("Character has no drawable layers")
+            for payload in raw_scenes.values():
+                for frame_pose in payload.get("actor_keys", {}).values():
+                    if candidate_actor is None and frame_pose: raise ValueError("Actor keyframes exist without a character asset")
+                    if candidate_actor is not None and set(frame_pose) - set(candidate_actor.rig.bones):
+                        raise ValueError("Actor keyframe references an unknown bone")
             named_count = len(saved_names) if isinstance(saved_names, list) else 3
             scene_count = max([int(key) + 1 for key in raw_scenes] + [named_count, 3])
             if not isinstance(saved_names, list) or len(saved_names) != scene_count:
@@ -1393,12 +1553,9 @@ class Editor(QMainWindow):
             self.rigged_character_path = data.get('character_asset', '')
             if self.rigged_character_path and not Path(self.rigged_character_path).is_absolute():
                 self.rigged_character_path = str((Path(path).resolve().parent / self.rigged_character_path).resolve())
-            self.stage.actor = None
-            self.stage.actor_path = ''
-            if self.rigged_character_path:
-                from rig2d.character import load_character
-                self.stage.actor = load_character(self.rigged_character_path)
-                self.stage.actor_path = self.rigged_character_path
+            self.stage.actor = candidate_actor
+            self.stage.actor_path = self.rigged_character_path if candidate_actor is not None else ''
+            if candidate_actor is not None:
                 self.rig_joint.blockSignals(True)
                 self.rig_joint.clear()
                 self.rig_joint.addItems(list(self.stage.actor.rig.order))
@@ -1429,6 +1586,10 @@ class Editor(QMainWindow):
                 if isinstance(image_path, str) and image_path and not Path(image_path).is_absolute():
                     self.scene_background_images[scene] = str((Path(path).resolve().parent / image_path).resolve())
             self.active_scene = active
+            self.fps = saved_fps
+            self.frame_count = saved_frame_count
+            self.slider.setRange(0, self.frame_count)
+            self.timer.setInterval(max(1, round(1000 / self.fps)))
             self.keys = scenes.get(str(active), {})
             self._refresh_timeline_tracks()
             self.stage.pose = {k: list(v) for k, v in self.scene_poses.get(str(active), pose).items()}

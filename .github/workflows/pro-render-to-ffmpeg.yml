@@ -3,6 +3,8 @@ name: What If Studio - MVP validation
 on:
   workflow_dispatch:
   push:
+    branches: [main, "fix/**"]
+  pull_request:
     branches: [main]
 
 permissions:
@@ -20,10 +22,10 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-      - name: Install FFmpeg
+      - name: Install FFmpeg and Qt runtime libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          sudo apt-get install -y ffmpeg libegl1
       - name: Install application and test dependencies
         run: |
           python -m pip install --upgrade pip
@@ -36,7 +38,7 @@ jobs:
         run: python render_to_ffmpeg.py --output output/pro-render-test.mp4 --duration 5 --fps 24 --width 640 --height 360
       - name: Verify rendered MP4
         run: |
-          ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height -show_entries format=duration -of default=noprint_wrappers=1 output/pro-render-test.mp4
+          ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height -show_entries format=duration output/pro-render-test.mp4
           test -s output/pro-render-test.mp4
       - name: Upload rendered video
         uses: actions/upload-artifact@v4
