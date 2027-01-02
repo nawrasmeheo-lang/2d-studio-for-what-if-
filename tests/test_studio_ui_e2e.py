@@ -100,7 +100,7 @@ class StudioUiEndToEndTests(unittest.TestCase):
             self.assertTrue(schema.is_file())
             self.assertTrue(visual.is_file())
             self.assertIn("VISUAL STYLE REFERENCE", prompt.read_text(encoding="utf-8"))
-            self.assertIn("BONE_HIERARCHY", schema.read_text(encoding="utf-8"))
+            self.assertIn("bone_hierarchy", schema.read_text(encoding="utf-8"))
             self.assertTrue(visual.read_text(encoding="utf-8").strip())
 
     def test_timeline_controls_create_seek_and_delete_keyframe(self):
