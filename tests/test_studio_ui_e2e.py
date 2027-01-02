@@ -6,6 +6,7 @@ server, user input, AI credentials, or external services.
 import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -165,6 +166,26 @@ class StudioUiEndToEndTests(unittest.TestCase):
         self.app.processEvents()
         self.assertNotIn(12, self.editor.scene_actor_poses["0"])
         self.assertEqual(self.editor.keys, {})
+
+    def test_invalid_project_is_rejected_without_mutating_current_workspace(self):
+        with tempfile.TemporaryDirectory() as folder:
+            project = Path(folder) / "invalid-actor-keys.whatif"
+            self.editor.stage.add_prop("lamp")
+            with patch("main.QFileDialog.getSaveFileName", return_value=(str(project), "")):
+                self.assertTrue(self.editor.save())
+            data = json.loads(project.read_text(encoding="utf-8"))
+            data["scenes"]["0"]["actor_keys"] = {"12": {"head": [0, 20]}}
+            project.write_text(json.dumps(data), encoding="utf-8")
+            original_objects = [dict(item) for item in self.editor.stage.objects]
+            original_names = list(self.editor.scene_catalog.names)
+            original_path = self.editor.project_path
+            with patch("main.QFileDialog.getOpenFileName", return_value=(str(project), "")):
+                with patch("main.QMessageBox.critical") as error_dialog:
+                    self.editor.load()
+            error_dialog.assert_called_once()
+            self.assertEqual(self.editor.stage.objects, original_objects)
+            self.assertEqual(self.editor.scene_catalog.names, original_names)
+            self.assertEqual(self.editor.project_path, original_path)
 
     def test_save_and_reopen_round_trip_restores_scenes_props_and_timeline(self):
         with tempfile.TemporaryDirectory() as folder:
