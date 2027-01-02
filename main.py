@@ -627,12 +627,16 @@ class Editor(QMainWindow):
             self.track_list.addWidget(row_widget)
     def delete_key(self):
         frame = self.slider.value()
-        if frame not in self.keys:
+        actor_keys = self.scene_actor_poses.get(str(self.active_scene), {})
+        has_pose_key = frame in self.keys
+        has_actor_key = frame in actor_keys
+        if not has_pose_key and not has_actor_key:
             self.statusBar().showMessage("No keyframe at the current frame", 2500)
             return
-        del self.keys[frame]
-        actor_keys = self.scene_actor_poses.get(str(self.active_scene), {})
-        actor_keys.pop(frame, None)
+        if has_pose_key:
+            del self.keys[frame]
+        if has_actor_key:
+            del actor_keys[frame]
         self.scene_keys[str(self.active_scene)] = self.keys
         self._refresh_timeline_tracks()
         self.seek(frame)
