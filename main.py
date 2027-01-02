@@ -624,7 +624,7 @@ class Editor(QMainWindow):
 
     def show_settings(self):
         QMessageBox.information(self, "Workspace settings",
-            "Canvas: 1920 × 1080\\nFrame rate: 24 FPS\\nAI providers: OpenAI / Gemini\\nAPI keys are read from environment variables.")
+            "Canvas: 1920 × 1080\nFrame rate: 24 FPS\nAI providers: OpenAI / Gemini\nAPI keys are read from environment variables.")
 
     def change_scene(self, index):
         if not 0 <= index < len(self.scene_catalog.names):
@@ -1064,7 +1064,7 @@ class Editor(QMainWindow):
         native = "Native Direct2D/D3D11 available" if backend.get("hardware_available") else "CPU fallback active"
         detail = backend.get("detail", "")
         self.render_backend_status.setText(
-            f"{native} · Scene playback/export: {backend.get('scene_frame_path', 'python-cpu')}\\n{detail}"
+            f"{native} · Scene playback/export: {backend.get('scene_frame_path', 'python-cpu')}\n{detail}"
         )
 
     def test_specialized_renderer(self):
