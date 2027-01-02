@@ -1464,16 +1464,39 @@ class Editor(QMainWindow):
                         if not isinstance(joint, str) or not isinstance(values, list) or len(values) != 3 or not all(isinstance(v, (int, float)) and math.isfinite(v) for v in values):
                             raise ValueError("Invalid actor keyframe pose: " + str(joint))
                 props = payload.get("objects", [])
-                if not isinstance(props, list) or any(not isinstance(obj, dict) or obj.get("kind") not in allowed_props or not all(isinstance(obj.get(k), (int, float)) and math.isfinite(obj[k]) for k in ("x", "y")) or (obj.get("kind") == "image" and not isinstance(obj.get("path"), str)) for obj in props):
+                if not isinstance(props, list):
                     raise ValueError("Invalid scene furniture data")
+                for obj in props:
+                    if (not isinstance(obj, dict) or obj.get("kind") not in allowed_props
+                            or not all(isinstance(obj.get(key), (int, float))
+                                       and math.isfinite(obj[key]) for key in ("x", "y"))):
+                        raise ValueError("Invalid scene furniture data")
+                    scale = obj.get("scale", 1.0)
+                    rotation = obj.get("rotation", 0.0)
+                    if (not isinstance(scale, (int, float)) or not math.isfinite(scale)
+                            or scale <= 0 or not isinstance(rotation, (int, float))
+                            or not math.isfinite(rotation)):
+                        raise ValueError("Invalid object transform")
+                    if obj.get("kind") == "image" and not isinstance(obj.get("path"), str):
+                        raise ValueError("Invalid scene image path")
+                    if obj.get("kind") == "text" and not isinstance(obj.get("text", ""), str):
+                        raise ValueError("Invalid text object")
+                    if "color" in obj and (not isinstance(obj["color"], str) or not QColor(obj["color"]).isValid()):
+                        raise ValueError("Invalid object color")
+                background = payload.get("background", "#263448")
+                if not isinstance(background, str) or not QColor(background).isValid():
+                    raise ValueError("Invalid scene background color")
                 image_paths = [obj.get("path", "") for obj in props if obj.get("kind") == "image"]
                 image_paths.append(payload.get("background_image", ""))
                 for image_path in image_paths:
                     if image_path:
                         if not isinstance(image_path, str): raise ValueError("Invalid scene image path")
                         candidate = Path(image_path)
-                        if not candidate.is_absolute() and not (project_root / candidate).resolve().is_relative_to(project_root):
+                        resolved_image = candidate.resolve() if candidate.is_absolute() else (project_root / candidate).resolve()
+                        if not candidate.is_absolute() and not resolved_image.is_relative_to(project_root):
                             raise ValueError("Scene image path escapes the project folder")
+                        if not resolved_image.is_file():
+                            raise FileNotFoundError("Missing scene image: " + str(resolved_image))
             character_asset = data.get("character_asset", "")
             if not isinstance(character_asset, str): raise ValueError("Invalid character asset path")
             candidate_actor = None
