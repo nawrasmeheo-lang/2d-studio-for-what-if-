@@ -12,6 +12,8 @@ Status: in progress. This document records verified findings separately from are
 | Timeline | Deleting a keyframe returned early if the built-in rig had no key at that frame, leaving an actor-only keyframe undeletable. | Delete built-in and actor keys independently; test actor-only deletion. |
 | Scene state | Storing a scene with a loaded actor and an empty pose created an empty actor keyframe at the current frame. | Only persist actor pose keys when there is an actual pose payload; add a regression test. |
 | Viewport rigging | Rig mode only hit-tested the built-in demo pose, not the bones of a loaded layered character. | Map actor bone pivots into viewport coordinates and allow direct bone rotation; add an interaction test. |
+| Project loading | Malformed actor keyframes and scene payloads could be discovered after parts of the live editor had already been replaced. | Validate scene names, pose/keyframe structures, actor keys, props, and asset paths before mutating the workspace; add a no-partial-mutation regression test. |
+| Project saving | The project file was written directly to its final path, so an interrupted write could leave a truncated project. | Write to a sibling temporary file and atomically replace the target after the complete JSON is written. |
 
 ## Remaining audit areas
 
@@ -21,7 +23,8 @@ Status: in progress. This document records verified findings separately from are
 - Test character package import, layered rig deformation, expression switching, timeline playback, scene switching, and project save/load with real assets.
 - Verify audio mixing, FFmpeg export, native renderer fallback, and packaged Windows export.
 - Audit every visible UI action for a real handler, meaningful feedback, and failure recovery.
-- Review project-file validation, path handling, large assets, and add-on failure isolation.
+- Finish end-to-end validation of project-file compatibility, asset existence, large assets, and add-on failure isolation.
+- Replace or supplement the current episode-export action with a workflow that exports the actual open editor timeline and scene content; the existing AI episode producer is a separate pipeline and does not yet prove editor-project export.
 
 ## Verification rules
 
