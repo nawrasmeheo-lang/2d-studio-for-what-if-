@@ -35,6 +35,7 @@ class Stage(QWidget):
         self.objects = []
         self.tool = 'select'
         self.drag = None
+        self.drag_actor = False
         self.object_drag = None
         self.selected_prop = -1
         self.background = '#263448'
@@ -146,13 +147,58 @@ class Stage(QWidget):
                 else: p.drawLine(a, b)
                 p.setPen(Qt.PenStyle.NoPen); p.setBrush(QColor('#55c8ff')); p.drawEllipse(a, 5, 5); p.setPen(QPen(QColor('#e9ba78'), 9))
     
+    def _actor_canvas_mapping(self):
+        source_width, source_height = self.actor.parts[0].texture.size
+        target_width = max(1, int(self.width() * 0.62))
+        target_height = max(1, int(self.height() * 0.88))
+        scale = min(target_width / source_width, target_height / source_height)
+        draw_width = max(1, round(source_width * scale))
+        draw_height = max(1, round(source_height * scale))
+        offset = QPointF((self.width() - draw_width) / 2, (self.height() - draw_height) / 2)
+        return draw_width / source_width, draw_height / source_height, offset
+
+    def _actor_world_transforms(self):
+        from rig2d.core import Transform
+        transforms = {}
+        for name, bone in self.actor.rig.bones.items():
+            delta = self.actor_pose.get(name, [0, 0, 0])
+            transforms[name] = Transform(
+                bone.rest.x + delta[0], bone.rest.y + delta[1],
+                bone.rest.rotation + math.radians(delta[2]),
+                bone.rest.sx, bone.rest.sy,
+            )
+        return self.actor.rig.world(transforms)
+
+    def actor_bone_screen_position(self, name, world=None):
+        from rig2d.core import apply
+        world = world if world is not None else self._actor_world_transforms()
+        scale_x, scale_y, offset = self._actor_canvas_mapping()
+        x, y = apply(world[name], (0, 0))
+        return QPointF(offset.x() + x * scale_x, offset.y() + y * scale_y)
+
     def mousePressEvent(self, event):
         pos = event.position()
         if self.tool == 'rig':
-            for key in self.pose:
-                if (self.origin(key) - pos).manhattanLength() < 24:
-                    self.drag = key
+            self.drag_actor = False
+            if self.actor is not None and self.actor.parts:
+                world = self._actor_world_transforms()
+                nearest = None
+                nearest_distance = 24.0
+                for key in self.actor.rig.order:
+                    pivot = self.actor_bone_screen_position(key, world)
+                    distance = (pivot - pos).manhattanLength()
+                    if distance < nearest_distance:
+                        nearest, nearest_distance = key, distance
+                if nearest is not None:
+                    self.drag = nearest
+                    self.drag_actor = True
                     return
+            else:
+                for key in self.pose:
+                    if (self.origin(key) - pos).manhattanLength() < 24:
+                        self.drag = key
+                        return
+            self.drag = None
             return
         for index in range(len(self.objects) - 1, -1, -1):
             obj = self.objects[index]
@@ -174,6 +220,21 @@ class Stage(QWidget):
             obj['x'], obj['y'] = pos.x(), pos.y()
             self.update()
             self.scene_changed.emit()
+        elif self.drag and self.drag_actor and self.actor is not None:
+            from rig2d.core import apply
+            world = self._actor_world_transforms()
+            pivot = self.actor_bone_screen_position(self.drag, world)
+            delta = event.position() - pivot
+            if delta.manhattanLength() < 3:
+                return
+            parent = self.actor.rig.bones[self.drag].parent
+            parent_angle = math.atan2(world[parent][3], world[parent][0]) if parent else 0.0
+            rest_angle = self.actor.rig.bones[self.drag].rest.rotation
+            self.actor_pose.setdefault(self.drag, [0, 0, 0])[2] = math.degrees(
+                math.atan2(delta.y(), delta.x()) - parent_angle - rest_angle
+            )
+            self.update()
+            self.pose_changed.emit()
         elif self.drag:
             delta = event.position() - self.origin(self.drag)
             self.pose[self.drag][2] = math.degrees(math.atan2(delta.x(), delta.y()))
@@ -182,6 +243,7 @@ class Stage(QWidget):
 
     def mouseReleaseEvent(self, event):
         self.drag = None
+        self.drag_actor = False
         self.object_drag = None
 
 class Editor(QMainWindow):
