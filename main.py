@@ -1425,7 +1425,50 @@ class Editor(QMainWindow):
             scenes = {}
             raw_scenes = data.get("scenes", {})
             if not isinstance(raw_scenes, dict): raise ValueError("Invalid scene data")
+            # Validate all scene payloads before changing the live editor.
+            project_root = Path(path).resolve().parent
             saved_names = data.get("scene_names")
+            if saved_names is not None and (not isinstance(saved_names, list) or not saved_names or any(not isinstance(name, str) or not name.strip() for name in saved_names)):
+                raise ValueError("Invalid scene names")
+            allowed_props = {"sofa", "chair", "table", "bed", "lamp", "plant", "tree", "door", "window", "rectangle", "ellipse", "text", "image"}
+            for scene_id, payload in raw_scenes.items():
+                if not isinstance(scene_id, str) or not scene_id.isdigit() or not isinstance(payload, dict):
+                    raise ValueError("Invalid scene entry")
+                raw_keys = payload.get("keys", {})
+                if not isinstance(raw_keys, dict): raise ValueError("Invalid keyframes")
+                for frame, frame_pose in raw_keys.items():
+                    try: number = int(frame)
+                    except (TypeError, ValueError): raise ValueError("Invalid keyframe index: " + str(frame))
+                    if number < 0 or number > 10000 or not isinstance(frame_pose, dict) or set(frame_pose) != set(DEFAULT):
+                        raise ValueError("Invalid keyframe: " + str(frame))
+                    for joint, values in frame_pose.items():
+                        if not isinstance(values, list) or len(values) != 3 or not all(isinstance(v, (int, float)) and math.isfinite(v) for v in values):
+                            raise ValueError("Invalid keyframe pose: " + joint)
+                scene_pose = payload.get("pose", DEFAULT)
+                if not isinstance(scene_pose, dict) or set(scene_pose) != set(DEFAULT): raise ValueError("Invalid scene pose")
+                for joint, values in scene_pose.items():
+                    if not isinstance(values, list) or len(values) != 3 or not all(isinstance(v, (int, float)) and math.isfinite(v) for v in values):
+                        raise ValueError("Invalid scene pose: " + joint)
+                actor_keys = payload.get("actor_keys", {})
+                if not isinstance(actor_keys, dict): raise ValueError("Invalid actor keyframes")
+                for frame, frame_pose in actor_keys.items():
+                    try: number = int(frame)
+                    except (TypeError, ValueError): raise ValueError("Invalid actor keyframe index: " + str(frame))
+                    if number < 0 or number > 10000 or not isinstance(frame_pose, dict): raise ValueError("Invalid actor keyframe: " + str(frame))
+                    for joint, values in frame_pose.items():
+                        if not isinstance(joint, str) or not isinstance(values, list) or len(values) != 3 or not all(isinstance(v, (int, float)) and math.isfinite(v) for v in values):
+                            raise ValueError("Invalid actor keyframe pose: " + str(joint))
+                props = payload.get("objects", [])
+                if not isinstance(props, list) or any(not isinstance(obj, dict) or obj.get("kind") not in allowed_props or not all(isinstance(obj.get(k), (int, float)) and math.isfinite(obj[k]) for k in ("x", "y")) or (obj.get("kind") == "image" and not isinstance(obj.get("path"), str)) for obj in props):
+                    raise ValueError("Invalid scene furniture data")
+            character_asset = data.get("character_asset", "")
+            if not isinstance(character_asset, str): raise ValueError("Invalid character asset path")
+            if character_asset:
+                character_path = Path(character_asset)
+                if not character_path.is_absolute():
+                    character_path = (project_root / character_path).resolve()
+                    if not character_path.is_relative_to(project_root): raise ValueError("Character asset path escapes the project folder")
+                if not character_path.is_file(): raise FileNotFoundError("Missing rigged character file: " + str(character_path))
             named_count = len(saved_names) if isinstance(saved_names, list) else 3
             scene_count = max([int(key) + 1 for key in raw_scenes] + [named_count, 3])
             if not isinstance(saved_names, list) or len(saved_names) != scene_count:
