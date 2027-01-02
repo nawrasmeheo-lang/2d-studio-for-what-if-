@@ -187,6 +187,22 @@ class StudioUiEndToEndTests(unittest.TestCase):
             self.assertEqual(self.editor.scene_catalog.names, original_names)
             self.assertEqual(self.editor.project_path, original_path)
 
+    def test_invalid_scene_transform_is_rejected_without_mutating_workspace(self):
+        with tempfile.TemporaryDirectory() as folder:
+            project = Path(folder) / "invalid-transform.whatif"
+            self.editor.stage.add_prop("lamp")
+            with patch("main.QFileDialog.getSaveFileName", return_value=(str(project), "")):
+                self.assertTrue(self.editor.save())
+            data = json.loads(project.read_text(encoding="utf-8"))
+            data["scenes"]["0"]["objects"][0]["scale"] = float("nan")
+            project.write_text(json.dumps(data), encoding="utf-8")
+            original_objects = [dict(item) for item in self.editor.stage.objects]
+            with patch("main.QFileDialog.getOpenFileName", return_value=(str(project), "")):
+                with patch("main.QMessageBox.critical") as error_dialog:
+                    self.editor.load()
+            error_dialog.assert_called_once()
+            self.assertEqual(self.editor.stage.objects, original_objects)
+
     def test_save_and_reopen_round_trip_restores_scenes_props_and_timeline(self):
         with tempfile.TemporaryDirectory() as folder:
             project = str(Path(folder) / "ui-roundtrip.whatif")
