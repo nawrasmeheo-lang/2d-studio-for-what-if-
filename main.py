@@ -1399,7 +1399,12 @@ class Editor(QMainWindow):
                 "frame_count": self.frame_count, "active_scene": self.active_scene,
                 "pose": self.stage.pose, "scenes": packed_scenes,
             }
-            project_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+            temporary_project = project_path.with_name(project_path.name + ".tmp")
+            try:
+                temporary_project.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+                temporary_project.replace(project_path)
+            finally:
+                temporary_project.unlink(missing_ok=True)
             self.project_path = str(project_path)
             self.is_dirty = False
             self._update_window_title()
@@ -1461,6 +1466,14 @@ class Editor(QMainWindow):
                 props = payload.get("objects", [])
                 if not isinstance(props, list) or any(not isinstance(obj, dict) or obj.get("kind") not in allowed_props or not all(isinstance(obj.get(k), (int, float)) and math.isfinite(obj[k]) for k in ("x", "y")) or (obj.get("kind") == "image" and not isinstance(obj.get("path"), str)) for obj in props):
                     raise ValueError("Invalid scene furniture data")
+                image_paths = [obj.get("path", "") for obj in props if obj.get("kind") == "image"]
+                image_paths.append(payload.get("background_image", ""))
+                for image_path in image_paths:
+                    if image_path:
+                        if not isinstance(image_path, str): raise ValueError("Invalid scene image path")
+                        candidate = Path(image_path)
+                        if not candidate.is_absolute() and not (project_root / candidate).resolve().is_relative_to(project_root):
+                            raise ValueError("Scene image path escapes the project folder")
             character_asset = data.get("character_asset", "")
             if not isinstance(character_asset, str): raise ValueError("Invalid character asset path")
             if character_asset:
