@@ -82,6 +82,21 @@ class StudioUiEndToEndTests(unittest.TestCase):
             for i in range(self.editor.scene_select.count())
         ])
 
+    def test_rig_reference_export_writes_every_reported_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch("main.QFileDialog.getExistingDirectory", return_value=folder):
+                with patch.object(self.editor, "run_ai", side_effect=lambda task: task()):
+                    self.editor.ai_export_rig_reference()
+            prompt = Path(folder) / "rig_reference_prompt.txt"
+            schema = Path(folder) / "rig_schema.json"
+            visual = Path(folder) / "visual_style_reference.txt"
+            self.assertTrue(prompt.is_file())
+            self.assertTrue(schema.is_file())
+            self.assertTrue(visual.is_file())
+            self.assertIn("VISUAL STYLE REFERENCE", prompt.read_text(encoding="utf-8"))
+            self.assertIn("BONE_HIERARCHY", schema.read_text(encoding="utf-8"))
+            self.assertTrue(visual.read_text(encoding="utf-8").strip())
+
     def test_timeline_controls_create_seek_and_delete_keyframe(self):
         self.editor.slider.setValue(12)
         self.editor.stage.pose["head"][2] = 35
