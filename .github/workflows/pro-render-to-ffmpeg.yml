@@ -3,6 +3,8 @@ name: What If Studio - MVP validation
 on:
   workflow_dispatch:
   push:
+    branches: [main, "fix/**"]
+  pull_request:
     branches: [main]
 
 permissions:
