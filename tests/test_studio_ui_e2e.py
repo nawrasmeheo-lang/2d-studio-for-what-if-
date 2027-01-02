@@ -15,7 +15,13 @@ import pytest
 
 pytest.importorskip("PySide6", reason="desktop UI tests require PySide6")
 
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox, QPushButton
+
+from PIL import Image
+from types import SimpleNamespace
+from rig2d.core import Bone, Rig, Transform
 
 from main import Editor
 
@@ -116,6 +122,32 @@ class StudioUiEndToEndTests(unittest.TestCase):
         self.app.processEvents()
         self.assertNotIn(24, self.editor.keys)
         self.assertIn(12, self.editor.keys)
+
+    def test_rig_tool_can_drag_a_loaded_character_bone_in_viewport(self):
+        stage = self.editor.stage
+        stage.actor = SimpleNamespace(
+            rig=Rig([
+                Bone("root", None, Transform(x=50, y=50)),
+                Bone("head", "root", Transform(x=0, y=-25)),
+            ]),
+            parts=[SimpleNamespace(texture=Image.new("RGBA", (100, 100)))],
+        )
+        stage.actor_pose = {}
+        stage.tool = "rig"
+        stage.resize(600, 400)
+        stage.show()
+        self.app.processEvents()
+
+        pivot = stage.actor_bone_screen_position("head")
+        start = pivot.toPoint()
+        target = start + __import__("PySide6.QtCore", fromlist=["QPoint"]).QPoint(30, 12)
+        QTest.mousePress(stage, Qt.MouseButton.LeftButton, pos=start)
+        QTest.mouseMove(stage, target, 100)
+        QTest.mouseRelease(stage, Qt.MouseButton.LeftButton, pos=target)
+        self.app.processEvents()
+
+        self.assertIn("head", stage.actor_pose)
+        self.assertNotEqual(stage.actor_pose["head"][2], 0)
 
     def test_scene_store_does_not_create_empty_actor_keyframe(self):
         self.editor.stage.actor = object()
