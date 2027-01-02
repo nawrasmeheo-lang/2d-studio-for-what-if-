@@ -1098,6 +1098,7 @@ class Editor(QMainWindow):
             schema_path.write_text(
                 json.dumps(rig_reference_schema(), ensure_ascii=False, indent=2),
                 encoding="utf-8")
+            visual_path.write_text(build_visual_style_reference(), encoding="utf-8")
             return json.dumps({
                 "prompt": str(prompt_path),
                 "schema": str(schema_path),
