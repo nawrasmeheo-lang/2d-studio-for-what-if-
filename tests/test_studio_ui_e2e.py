@@ -117,6 +117,16 @@ class StudioUiEndToEndTests(unittest.TestCase):
         self.assertNotIn(24, self.editor.keys)
         self.assertIn(12, self.editor.keys)
 
+    def test_delete_keyframe_removes_actor_only_key(self):
+        self.editor.keys = {}
+        self.editor.scene_keys["0"] = self.editor.keys
+        self.editor.scene_actor_poses["0"] = {12: {"head": [0, 0, 35]}}
+        self.editor.slider.setValue(12)
+        self.button("Delete key at frame").click()
+        self.app.processEvents()
+        self.assertNotIn(12, self.editor.scene_actor_poses["0"])
+        self.assertEqual(self.editor.keys, {})
+
     def test_save_and_reopen_round_trip_restores_scenes_props_and_timeline(self):
         with tempfile.TemporaryDirectory() as folder:
             project = str(Path(folder) / "ui-roundtrip.whatif")
