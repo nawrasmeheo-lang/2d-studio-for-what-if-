@@ -1428,6 +1428,12 @@ class Editor(QMainWindow):
             for joint, values in pose.items():
                 if not isinstance(values, list) or len(values) != 3 or not all(isinstance(v, (int, float)) for v in values): raise ValueError("Invalid pose values: " + joint)
             scenes = {}
+            saved_fps = data.get("fps", self.fps)
+            saved_frame_count = data.get("frame_count", self.frame_count)
+            if type(saved_fps) is not int or not 1 <= saved_fps <= 120:
+                raise ValueError("Invalid project frame rate")
+            if type(saved_frame_count) is not int or not 1 <= saved_frame_count <= 10000:
+                raise ValueError("Invalid project frame count")
             raw_scenes = data.get("scenes", {})
             if not isinstance(raw_scenes, dict): raise ValueError("Invalid scene data")
             # Validate all scene payloads before changing the live editor.
@@ -1580,6 +1586,10 @@ class Editor(QMainWindow):
                 if isinstance(image_path, str) and image_path and not Path(image_path).is_absolute():
                     self.scene_background_images[scene] = str((Path(path).resolve().parent / image_path).resolve())
             self.active_scene = active
+            self.fps = saved_fps
+            self.frame_count = saved_frame_count
+            self.slider.setRange(0, self.frame_count)
+            self.timer.setInterval(max(1, round(1000 / self.fps)))
             self.keys = scenes.get(str(active), {})
             self._refresh_timeline_tracks()
             self.stage.pose = {k: list(v) for k, v in self.scene_poses.get(str(active), pose).items()}
