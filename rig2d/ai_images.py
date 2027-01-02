@@ -36,7 +36,7 @@ def generate_image(prompt: str, output: str | Path, *, provider: str | None = No
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{quote(chosen, safe='')}:generateContent?key={quote(key, safe='')}"
         headers = {}
         if transparent_background:
-            prompt += "\\nThe output must be a PNG with a genuinely transparent alpha background; do not draw a checkerboard."
+            prompt += "\nThe output must be a PNG with a genuinely transparent alpha background; do not draw a checkerboard."
         payload = {"contents": [{"parts": [{"text": prompt}]}],
                    "generationConfig": {"responseModalities": ["TEXT", "IMAGE"]}}
     else:
