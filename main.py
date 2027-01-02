@@ -1476,12 +1476,21 @@ class Editor(QMainWindow):
                             raise ValueError("Scene image path escapes the project folder")
             character_asset = data.get("character_asset", "")
             if not isinstance(character_asset, str): raise ValueError("Invalid character asset path")
+            candidate_actor = None
             if character_asset:
                 character_path = Path(character_asset)
                 if not character_path.is_absolute():
                     character_path = (project_root / character_path).resolve()
                     if not character_path.is_relative_to(project_root): raise ValueError("Character asset path escapes the project folder")
                 if not character_path.is_file(): raise FileNotFoundError("Missing rigged character file: " + str(character_path))
+                from rig2d.character import load_character
+                candidate_actor = load_character(character_path)
+                if not candidate_actor.parts: raise ValueError("Character has no drawable layers")
+            for payload in raw_scenes.values():
+                for frame_pose in payload.get("actor_keys", {}).values():
+                    if candidate_actor is None and frame_pose: raise ValueError("Actor keyframes exist without a character asset")
+                    if candidate_actor is not None and set(frame_pose) - set(candidate_actor.rig.bones):
+                        raise ValueError("Actor keyframe references an unknown bone")
             named_count = len(saved_names) if isinstance(saved_names, list) else 3
             scene_count = max([int(key) + 1 for key in raw_scenes] + [named_count, 3])
             if not isinstance(saved_names, list) or len(saved_names) != scene_count:
@@ -1515,12 +1524,9 @@ class Editor(QMainWindow):
             self.rigged_character_path = data.get('character_asset', '')
             if self.rigged_character_path and not Path(self.rigged_character_path).is_absolute():
                 self.rigged_character_path = str((Path(path).resolve().parent / self.rigged_character_path).resolve())
-            self.stage.actor = None
-            self.stage.actor_path = ''
-            if self.rigged_character_path:
-                from rig2d.character import load_character
-                self.stage.actor = load_character(self.rigged_character_path)
-                self.stage.actor_path = self.rigged_character_path
+            self.stage.actor = candidate_actor
+            self.stage.actor_path = self.rigged_character_path if candidate_actor is not None else ''
+            if candidate_actor is not None:
                 self.rig_joint.blockSignals(True)
                 self.rig_joint.clear()
                 self.rig_joint.addItems(list(self.stage.actor.rig.order))
