@@ -117,6 +117,13 @@ class StudioUiEndToEndTests(unittest.TestCase):
         self.assertNotIn(24, self.editor.keys)
         self.assertIn(12, self.editor.keys)
 
+    def test_scene_store_does_not_create_empty_actor_keyframe(self):
+        self.editor.stage.actor = object()
+        self.editor.stage.actor_pose = {}
+        self.editor.slider.setValue(17)
+        self.editor._store_active_scene()
+        self.assertNotIn(17, self.editor.scene_actor_poses.get("0", {}))
+
     def test_delete_keyframe_removes_actor_only_key(self):
         self.editor.keys = {}
         self.editor.scene_keys["0"] = self.editor.keys
