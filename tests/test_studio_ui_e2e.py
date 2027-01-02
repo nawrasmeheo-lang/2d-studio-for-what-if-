@@ -206,6 +206,8 @@ class StudioUiEndToEndTests(unittest.TestCase):
     def test_save_and_reopen_round_trip_restores_scenes_props_and_timeline(self):
         with tempfile.TemporaryDirectory() as folder:
             project = str(Path(folder) / "ui-roundtrip.whatif")
+            self.editor.fps = 30
+            self.editor.frame_count = 360
             self.editor.stage.add_prop("lamp")
             self.editor.slider.setValue(8)
             self.editor.stage.pose["right_arm"][2] = 42
@@ -225,6 +227,9 @@ class StudioUiEndToEndTests(unittest.TestCase):
                 self.app.processEvents()
                 self.assertEqual(reopened.scene_catalog.names, self.editor.scene_catalog.names)
                 self.assertEqual(reopened.active_scene, 3)
+                self.assertEqual(reopened.fps, 30)
+                self.assertEqual(reopened.frame_count, 360)
+                self.assertEqual(reopened.slider.maximum(), 360)
                 self.assertEqual([obj["kind"] for obj in reopened.stage.objects], ["chair"])
                 self.assertIn(8, reopened.scene_keys["0"])
                 self.assertEqual(reopened.scene_keys["0"][8]["right_arm"][2], 42)
