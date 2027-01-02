@@ -221,7 +221,6 @@ class Stage(QWidget):
             self.update()
             self.scene_changed.emit()
         elif self.drag and self.drag_actor and self.actor is not None:
-            from rig2d.core import apply
             world = self._actor_world_transforms()
             pivot = self.actor_bone_screen_position(self.drag, world)
             delta = event.position() - pivot
