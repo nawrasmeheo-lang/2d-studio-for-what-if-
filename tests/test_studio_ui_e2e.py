@@ -184,7 +184,7 @@ class StudioUiEndToEndTests(unittest.TestCase):
                     self.editor.load()
             error_dialog.assert_called_once()
             self.assertEqual(self.editor.stage.objects, original_objects)
-            self.assertEqual(self.editor.scene_catalog.names, original_names)
+            self.assertEqual(list(self.editor.scene_catalog.names), original_names)
             self.assertEqual(self.editor.project_path, original_path)
 
     def test_invalid_scene_transform_is_rejected_without_mutating_workspace(self):
