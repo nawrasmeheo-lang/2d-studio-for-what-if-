@@ -401,7 +401,7 @@ class Editor(QMainWindow):
         self.scene_objects[scene_id] = [dict(obj) for obj in self.stage.objects]
         self.scene_backgrounds[scene_id] = self.stage.background
         self.scene_background_images[scene_id] = self.stage.background_image
-        if self.stage.actor is not None:
+        if self.stage.actor is not None and self.stage.actor_pose:
             self.scene_actor_poses.setdefault(scene_id, {})[self.slider.value()] = {
                 k: list(v) for k, v in self.stage.actor_pose.items()
             }
